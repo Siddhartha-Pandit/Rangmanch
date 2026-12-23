@@ -118,6 +118,14 @@ test('Start screen, New project presets, and Studio shell in light and dark them
         await window.getByTestId('onion-skin-btn').click()
         await window.getByTestId('play-btn').click()
         await window.getByTestId('play-btn').click()
+
+        // Test Export dialog opens and lists all formats
+        await window.getByTestId('export-btn').click()
+        await expect(window.getByTestId('export-dialog')).toBeVisible()
+        await expect(window.getByTestId('export-fmt-mp4')).toBeVisible()
+        await expect(window.getByTestId('export-fmt-svg')).toBeVisible()
+        await window.getByTestId('export-cancel-btn').click()
+        await expect(window.getByTestId('export-dialog')).not.toBeVisible()
       }
 
       await window.getByTestId('home-btn').click()

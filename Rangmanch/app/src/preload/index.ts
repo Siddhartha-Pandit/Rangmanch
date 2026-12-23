@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { ExportFormat } from '../main/export/exporter'
 import type { AutosaveMeta, RecentFileEntry } from '../main/rgm/storage'
 import type { Asset, Project } from '../shared/schema'
 
@@ -40,6 +41,17 @@ export interface RangmanchBridge {
   clearAutosave: (projectId: string) => Promise<{ ok: true }>
   importMediaDialog: () => Promise<ImportMediaResponse>
   importMediaPath: (filePath: string) => Promise<ImportMediaResponse>
+  exportProject: (params: {
+    project: Project
+    format: ExportFormat
+    width: number
+    height: number
+    startFrame: number
+    endFrame: number
+    framePngDataUrls: string[]
+  }) => Promise<{ ok: true; outputPath: string } | { ok: false; canceled?: boolean; error?: string }>
+  cancelExport: () => Promise<{ ok: true }>
+  onExportProgress: (callback: (percent: number) => void) => () => void
   onOpenRgmFile: (callback: (filePath: string) => void) => () => void
 }
 
@@ -59,6 +71,15 @@ const api: RangmanchBridge = {
   clearAutosave: (projectId) => ipcRenderer.invoke('rgm:autosave-clear', projectId),
   importMediaDialog: () => ipcRenderer.invoke('media:import-dialog'),
   importMediaPath: (filePath) => ipcRenderer.invoke('media:import-path', filePath),
+  exportProject: (params) => ipcRenderer.invoke('export:run', params),
+  cancelExport: () => ipcRenderer.invoke('export:cancel'),
+  onExportProgress: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, percent: number): void => {
+      callback(percent)
+    }
+    ipcRenderer.on('export:progress', listener)
+    return () => ipcRenderer.removeListener('export:progress', listener)
+  },
   onOpenRgmFile: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, filePath: string): void => {
       callback(filePath)

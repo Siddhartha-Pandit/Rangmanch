@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import { join } from 'path'
 import type { Project } from '../shared/schema'
+import { ProjectExporter, type ExportFormat } from './export/exporter'
 import { LocalProjectStorage, readRgmFile, writeRgmFileAtomic } from './rgm/storage'
 
 const isDev = Boolean(process.env['ELECTRON_RENDERER_URL'])
@@ -233,6 +234,55 @@ function registerIpcHandlers(storage: LocalProjectStorage): void {
       dataUrl: `data:${mimeForExt(imported.ext)};base64,${Buffer.from(imported.bytes).toString('base64')}`,
       warning: imported.warning
     }
+  })
+
+  const exporter = new ProjectExporter()
+  ipcMain.handle(
+    'export:run',
+    async (
+      event,
+      params: {
+        project: Project
+        format: ExportFormat
+        width: number
+        height: number
+        startFrame: number
+        endFrame: number
+        framePngDataUrls: string[]
+      }
+    ) => {
+      const extMap: Record<ExportFormat, { name: string; ext: string }> = {
+        mp4: { name: 'MP4 Video', ext: 'mp4' },
+        gif: { name: 'Animated GIF', ext: 'gif' },
+        'png-sequence': { name: 'PNG Sequence (folder)', ext: 'png' },
+        png: { name: 'PNG Image', ext: 'png' },
+        svg: { name: 'SVG Vector', ext: 'svg' }
+      }
+      const meta = extMap[params.format]
+      const saveResult = await dialog.showSaveDialog({
+        title: `Export ${meta.name}`,
+        defaultPath: `${params.project.name}.${meta.ext}`,
+        filters: [{ name: meta.name, extensions: [meta.ext] }]
+      })
+      if (saveResult.canceled || !saveResult.filePath) {
+        return { ok: false, canceled: true }
+      }
+
+      return exporter.export(
+        {
+          ...params,
+          outputPath: saveResult.filePath
+        },
+        (percent) => {
+          event.sender.send('export:progress', percent)
+        }
+      )
+    }
+  )
+
+  ipcMain.handle('export:cancel', async () => {
+    exporter.cancel()
+    return { ok: true }
   })
 }
 

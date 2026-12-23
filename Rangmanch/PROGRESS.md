@@ -1,9 +1,9 @@
 # Rangmanch: progress
 
 ## Current position
-- **Current step:** 15. Export
-- **Last finished task:** 14.3 Add `MediaRecorder` voice recording (with clear microphone-denied error) and audio track controls in `TimelinePanel`
-- **Next action:** implement Step 15 (MP4 with sound, GIF, PNG sequence, single image, and SVG export with progress, cancel cleanup, and ExportDialog)
+- **Current step:** 16. MCP server and security
+- **Last finished task:** 15.3 Build `ExportDialog` (format, size, range, estimate, progress, Cancel/Export) and wire to Studio top bar
+- **Next action:** implement Step 16 (local Streamable HTTP MCP server on 127.0.0.1, safeStorage token, Origin check, connection approval modal, and MCP tools for all built commands)
 - **Last updated:** 2026-12-23
 
 ## Steps
@@ -25,8 +25,8 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 12 | Media import | Done | `npm run typecheck`, `npm run build`, `npm test` (28/28), `npm run test:e2e` (1/1) |
 | 13 | Timeline | Done | `npm run typecheck`, `npm run build`, `npm test` (29/29), `npm run test:e2e` (1/1) |
 | 14 | Audio | Done | `npm run typecheck`, `npm run build`, `npm test` (30/30), `npm run test:e2e` (1/1) |
-| 15 | Export | In progress | |
-| 16 | MCP server and security | Not started | |
+| 15 | Export | Done | `npm run typecheck`, `npm run build`, `npm test` (31/31), `npm run test:e2e` (1/1) |
+| 16 | MCP server and security | In progress | |
 | 17 | AI drawing | Not started | |
 | 18 | Smudge and wet paint | Not started | |
 | 19 | Keyframes and camera | Not started | |
@@ -35,9 +35,9 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 22 | Deploy | Not started | |
 
 ## Tasks for the current step
-- [ ] 15.1 Build SVG & PNG/PNG-sequence exporter (`src/main/export/exporter.ts`) with atomic temp-dir cleanup on cancel/disk-full + unit tests
-- [ ] 15.2 Add FFmpeg runner for MP4 (with audio) & GIF export, progress events, and cancel support
-- [ ] 15.3 Build `ExportDialog` (format, size, range, estimate, progress, Cancel/Export) and wire to Studio top bar
+- [ ] 16.1 Add local token manager (`secrets.bin` via Electron `safeStorage` + fallback), Origin/token validator, and Streamable HTTP MCP server (`127.0.0.1` only, off by default)
+- [ ] 16.2 Expose MCP tools for all built commands (project create/open/save/export, layers, strokes, erase, fill, selection, cels, audio) routed through `CommandProcessor`
+- [ ] 16.3 Add `SettingsDialog` (theme, shortcuts, AI connection toggle/address/token/New token) and `AIActivityPanel` (Allow/Deny approval modal, Pause/Stop/Undo/Disconnect) + unit tests
 
 ## Waiting for the user
 None.

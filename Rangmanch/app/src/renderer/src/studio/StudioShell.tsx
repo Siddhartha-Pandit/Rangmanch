@@ -29,6 +29,7 @@ import type { SelectionShape } from '../../../shared/selection'
 import { StudioCanvas, type SelectionToolMode } from '../canvas/StudioCanvas'
 import { BrushLibraryPanel } from '../components/BrushLibraryPanel'
 import { ColorPickerPanel } from '../components/ColorPickerPanel'
+import { ExportDialog } from '../components/ExportDialog'
 import { LayersPanel } from '../components/LayersPanel'
 import { TimelinePanel } from '../components/TimelinePanel'
 import { Button, Dialog, SliderWithInput, ToolButton } from '../components/ui'
@@ -148,6 +149,7 @@ export function StudioShell({
 }: StudioShellProps): JSX.Element {
   const [activeTool, setActiveTool] = useState<StudioTool>('brush')
   const [rightPanelMode, setRightPanelMode] = useState<'layers' | 'color' | 'brushes'>('layers')
+  const [exportOpen, setExportOpen] = useState(false)
   const [previousColor, setPreviousColor] = useState(brushColor)
   const [rightOpen, setRightOpen] = useState(true)
   const [timelineOpen, setTimelineOpen] = useState(true)
@@ -278,7 +280,7 @@ export function StudioShell({
             <FolderUp size={20} />
             Import
           </Button>
-          <Button variant="primary">
+          <Button variant="primary" data-testid="export-btn" onClick={() => setExportOpen(true)}>
             <Download size={20} />
             Export
           </Button>
@@ -652,6 +654,16 @@ export function StudioShell({
           />
         </section>
       ) : null}
+
+      <ExportDialog
+        open={exportOpen}
+        project={project}
+        captureCanvasPng={() => {
+          const canvas = document.querySelector('[data-testid="studio-canvas"]') as HTMLCanvasElement | null
+          return canvas ? canvas.toDataURL('image/png') : ''
+        }}
+        onClose={() => setExportOpen(false)}
+      />
     </div>
   )
 }
