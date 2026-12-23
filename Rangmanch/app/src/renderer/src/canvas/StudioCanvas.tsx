@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type PointerEvent } from 'react'
 import { evaluateCameraAtFrame, evaluateLayerAtFrame } from '../../../shared/keyframes'
+import { computeWorldBones, deformStrokePoints } from '../../../shared/rigging'
 import type { Project, StrokePoint } from '../../../shared/schema'
 import type { SelectionShape } from '../../../shared/selection'
 import { WebGLCanvas, type RenderStroke } from './WebGLCanvas'
@@ -32,6 +33,9 @@ export interface StudioCanvasProps {
     points: StrokePoint[]
   } | null
   aiIsDrawing?: boolean
+  manchMode?: boolean
+  selectedBoneId?: string | null
+  onSelectBone?: (boneId: string) => void
   onChangeSelectionShape: (shape: SelectionShape | null) => void
   onCommitStroke: (celId: string, points: StrokePoint[]) => { ok: boolean; error?: string }
   onCommitErase: (celId: string, points: StrokePoint[]) => { ok: boolean; error?: string }
@@ -87,6 +91,9 @@ export function StudioCanvas({
   viewRotationDeg,
   aiDrawingStroke = null,
   aiIsDrawing = false,
+  manchMode = false,
+  selectedBoneId = null,
+  onSelectBone,
   onChangeSelectionShape,
   onCommitStroke,
   onCommitErase,
@@ -136,6 +143,14 @@ export function StudioCanvas({
           continue
         }
         if (action.type !== 'stroke' && action.type !== 'erase' && action.type !== 'smudge') continue
+        const celLayer = project.layers[cel.layerId]
+        const rig = celLayer?.rigId ? project.rigs[celLayer.rigId] : undefined
+        const weights = celLayer?.rigId ? project.weights[celLayer.rigId] ?? [] : []
+        const deformedPoints =
+          rig && weights.length > 0
+            ? deformStrokePoints(actionId, points, rig, weights, project.keyframes, currentFrame)
+            : points
+
         result.push({
           mode: action.type,
           brushId: action.brushId,
@@ -143,7 +158,7 @@ export function StudioCanvas({
           color: action.color,
           size: action.size,
           opacity: action.opacity * opacityScale,
-          points
+          points: deformedPoints
         })
       }
     }
@@ -426,6 +441,14 @@ export function StudioCanvas({
     }
   }
 
+  const worldBones = useMemo(() => {
+    const activeLayer = project.layers[activeLayerId]
+    if (!manchMode || !activeLayer?.rigId) return []
+    const rig = project.rigs[activeLayer.rigId]
+    if (!rig) return []
+    return Array.from(computeWorldBones(rig, project.keyframes, currentFrame, false).values())
+  }, [manchMode, project, activeLayerId, currentFrame])
+
   const camAtFrame = useMemo(
     () => evaluateCameraAtFrame(project, currentFrame),
     [project, currentFrame]
@@ -577,6 +600,56 @@ export function StudioCanvas({
         >
           AI is drawing...
         </div>
+      ) : null}
+
+      {manchMode && worldBones.length > 0 ? (
+        <svg
+          viewBox={`0 0 ${project.width} ${project.height}`}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none'
+          }}
+        >
+          {worldBones.map((wb) => {
+            const isSel = wb.bone.id === selectedBoneId
+            return (
+              <g
+                key={wb.bone.id}
+                style={{ pointerEvents: 'auto', cursor: 'pointer' }}
+                onClick={() => onSelectBone?.(wb.bone.id)}
+              >
+                <line
+                  x1={wb.startX}
+                  y1={wb.startY}
+                  x2={wb.endX}
+                  y2={wb.endY}
+                  stroke={isSel ? '#B4233C' : '#1F4E9A'}
+                  strokeWidth={Math.max(4, project.width / 220)}
+                  strokeLinecap="round"
+                />
+                <circle
+                  cx={wb.startX}
+                  cy={wb.startY}
+                  r={Math.max(6, project.width / 160)}
+                  fill="#FFFFFF"
+                  stroke="#1F4E9A"
+                  strokeWidth={3}
+                />
+                <circle
+                  cx={wb.endX}
+                  cy={wb.endY}
+                  r={Math.max(5, project.width / 200)}
+                  fill="#7FA8EE"
+                  stroke="#1F4E9A"
+                  strokeWidth={2}
+                />
+              </g>
+            )
+          })}
+        </svg>
       ) : null}
     </div>
   )

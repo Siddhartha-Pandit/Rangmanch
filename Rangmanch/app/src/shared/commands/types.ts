@@ -340,6 +340,62 @@ export const keyframeDeleteCommandSchema = z.object({
   })
 })
 
+export const rigAddBoneCommandSchema = z.object({
+  type: z.literal('rig.addBone'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    layerId: uuidSchema,
+    boneId: uuidSchema.optional(),
+    parentId: uuidSchema.nullable().default(null),
+    name: z.string().min(1).max(120),
+    x: z.number().finite(),
+    y: z.number().finite(),
+    length: z.number().positive().finite(),
+    angle: z.number().finite().default(0)
+  })
+})
+
+export const rigDeleteBoneCommandSchema = z.object({
+  type: z.literal('rig.deleteBone'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    layerId: uuidSchema,
+    boneId: uuidSchema
+  })
+})
+
+export const rigAutoWeightsCommandSchema = z.object({
+  type: z.literal('rig.autoWeights'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    layerId: uuidSchema,
+    maxDistance: z.number().positive().default(120)
+  })
+})
+
+export const rigPaintWeightsCommandSchema = z.object({
+  type: z.literal('rig.paintWeights'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    layerId: uuidSchema,
+    actionId: uuidSchema,
+    pointIndex: z.number().int().min(0),
+    boneId: uuidSchema,
+    weight: z.number().min(0).max(1)
+  })
+})
+
+export const rigPoseCommandSchema = z.object({
+  type: z.literal('rig.pose'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    layerId: uuidSchema,
+    boneId: uuidSchema,
+    angle: z.number().finite(),
+    frame: z.number().int().min(1).optional()
+  })
+})
+
 export const commandSchema = z.discriminatedUnion('type', [
   addLayerCommandSchema,
   deleteLayerCommandSchema,
@@ -368,7 +424,12 @@ export const commandSchema = z.discriminatedUnion('type', [
   audioVolumeCommandSchema,
   audioFadeCommandSchema,
   keyframeSetCommandSchema,
-  keyframeDeleteCommandSchema
+  keyframeDeleteCommandSchema,
+  rigAddBoneCommandSchema,
+  rigDeleteBoneCommandSchema,
+  rigAutoWeightsCommandSchema,
+  rigPaintWeightsCommandSchema,
+  rigPoseCommandSchema
 ])
 
 export type AppCommand = z.infer<typeof commandSchema>

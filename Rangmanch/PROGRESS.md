@@ -1,9 +1,9 @@
 # Rangmanch: progress
 
 ## Current position
-- **Current step:** 20. Bones
-- **Last finished task:** 19.3 Add blue keyframe diamonds, Add Keyframe, and Easing selector to `TimelinePanel` + unit tests
-- **Next action:** implement Step 20 (bones, weights, inverse kinematics, pose keyframes, Manch rig mode UI, and `.rgm` rig binary persistence)
+- **Current step:** 21. Settings, testing and fixes
+- **Last finished task:** 20.3 Build Manch rig mode UI (blue bones, round joints, weight colors, Bone tree panel, Done button) + unit & E2E tests
+- **Next action:** implement Step 21 (`settings.json` persistence, customizable keyboard shortcuts, TRD performance benchmark test, and security audit)
 - **Last updated:** 2026-12-23
 
 ## Steps
@@ -30,14 +30,14 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 17 | AI drawing | Done | `npm run typecheck`, `npm run build`, `npm test` (34/34), `npm run test:e2e` (1/1) |
 | 18 | Smudge and wet paint | Done | `npm run typecheck`, `npm run build`, `npm test` (36/36), `npm run test:e2e` (1/1) |
 | 19 | Keyframes and camera | Done | `npm run typecheck`, `npm run build`, `npm test` (37/37), `npm run test:e2e` (1/1) |
-| 20 | Bones | In progress | |
-| 21 | Settings, testing and fixes | Not started | |
+| 20 | Bones | Done | `npm run typecheck`, `npm run build`, `npm test` (39/39), `npm run test:e2e` (1/1) |
+| 21 | Settings, testing and fixes | In progress | |
 | 22 | Deploy | Not started | |
 
 ## Tasks for the current step
-- [ ] 20.1 Add `rig.addBone`, `rig.deleteBone`, `rig.autoWeights`, `rig.paintWeights`, and `rig.pose` commands in `CommandProcessor` (loop prevention, blocking media rigging)
-- [ ] 20.2 Implement 2D bone kinematics (FK/IK) and Linear Blend Skinning deformation in `src/shared/rigging.ts` + `.rgm` `rigs/<id>.json` & `rigs/<id>.bin` persistence
-- [ ] 20.3 Build Manch rig mode UI (blue bones, round joints, weight colors, Bone tree panel, Done button) + unit & E2E tests
+- [ ] 21.1 Add `settings.json` local persistence (`src/main/settings.ts`) for theme, customizable shortcuts, last tool settings, and AI toggle + editable Shortcuts UI in `SettingsDialog`
+- [ ] 21.2 Add TRD performance & security benchmark tests (`tests/unit/performance-and-security.test.ts`): 100-frame open < 3s, 100+ undo steps, SVG XSS stripping, zip-slip & checksum verification
+- [ ] 21.3 Audit all error/empty states and run full `typecheck`, `build`, `vitest`, and `playwright` verification
 
 ## Waiting for the user
 None.

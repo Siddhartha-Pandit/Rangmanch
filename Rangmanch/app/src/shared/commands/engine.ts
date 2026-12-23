@@ -1,12 +1,16 @@
 import {
   DEFAULT_TRANSFORM,
   validateProject,
+  type Bone,
   type Cel,
   type DrawingAction,
   type Layer,
   type Project,
-  type StrokePoint
+  type Rig,
+  type StrokePoint,
+  type Weight
 } from '../schema'
+import { computeAutoWeights, wouldCreateBoneCycle } from '../rigging'
 import { splitStrokeBySelection, transformStrokePoints } from '../selection'
 import { commandSchema, type AppCommand } from './types'
 
@@ -72,6 +76,7 @@ export function createEmptyProject(options: CreateProjectOptions = {}): Project 
     strokePoints: {},
     assets: {},
     rigs: {},
+    weights: {},
     keyframes: [],
     camera: {
       id: cameraId,
@@ -1360,6 +1365,201 @@ export class CommandProcessor {
           project: {
             ...current,
             keyframes: nextKeyframes,
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'rig.addBone': {
+        const layer = current.layers[command.payload.layerId]
+        if (!layer) {
+          return { ok: false, error: `Layer "${command.payload.layerId}" not found` }
+        }
+        if (layer.type !== 'drawing') {
+          return { ok: false, error: 'Imported images and video cannot be rigged in v1' }
+        }
+        if (layer.locked) {
+          return { ok: false, error: `Layer "${layer.name}" is locked` }
+        }
+
+        const rigId = layer.rigId ?? newId()
+        const existingRig: Rig = current.rigs[rigId] ?? {
+          id: rigId,
+          layerId: layer.id,
+          bones: []
+        }
+
+        const boneId = command.payload.boneId ?? newId()
+        if (wouldCreateBoneCycle(existingRig.bones, boneId, command.payload.parentId)) {
+          return { ok: false, error: 'Loops in the bone chain are blocked' }
+        }
+
+        const newBone: Bone = {
+          id: boneId,
+          parentId: command.payload.parentId,
+          name: command.payload.name,
+          x: command.payload.x,
+          y: command.payload.y,
+          length: command.payload.length,
+          angle: command.payload.angle
+        }
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            layers: {
+              ...current.layers,
+              [layer.id]: { ...layer, rigId }
+            },
+            rigs: {
+              ...current.rigs,
+              [rigId]: { ...existingRig, bones: [...existingRig.bones, newBone] }
+            },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'rig.deleteBone': {
+        const layer = current.layers[command.payload.layerId]
+        if (!layer || !layer.rigId) {
+          return { ok: false, error: 'Layer has no rig' }
+        }
+        const rig = current.rigs[layer.rigId]
+        if (!rig) {
+          return { ok: false, error: 'Rig not found' }
+        }
+        const boneId = command.payload.boneId
+        const nextBones = rig.bones
+          .filter((b) => b.id !== boneId)
+          .map((b) => (b.parentId === boneId ? { ...b, parentId: null } : b))
+
+        const nextWeights: Weight[] = (current.weights[rig.id] ?? [])
+          .map((w) => {
+            const kept: Array<{ bid: string; val: number }> = []
+            for (let i = 0; i < w.boneIds.length; i++) {
+              if (w.boneIds[i] !== boneId) {
+                kept.push({ bid: w.boneIds[i]!, val: w.values[i] ?? 0 })
+              }
+            }
+            if (kept.length === 0) return null
+            const sum = kept.reduce((a, b) => a + b.val, 0) || 1
+            return {
+              ...w,
+              boneIds: kept.map((k) => k.bid),
+              values: kept.map((k) => k.val / sum)
+            }
+          })
+          .filter((w): w is Weight => w !== null)
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            rigs: { ...current.rigs, [rig.id]: { ...rig, bones: nextBones } },
+            weights: { ...current.weights, [rig.id]: nextWeights },
+            keyframes: current.keyframes.filter(
+              (k) => !(k.targetType === 'bone' && k.targetId === boneId)
+            ),
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'rig.autoWeights': {
+        const layer = current.layers[command.payload.layerId]
+        if (!layer || !layer.rigId) {
+          return { ok: false, error: 'Layer has no rig' }
+        }
+        const rig = current.rigs[layer.rigId]
+        if (!rig) {
+          return { ok: false, error: 'Rig not found' }
+        }
+        const layerCels = Object.values(current.cels).filter((c) => c.layerId === layer.id)
+        const actionPoints: Array<{ actionId: string; points: StrokePoint[] }> = []
+        for (const cel of layerCels) {
+          for (const aid of cel.actionIds) {
+            const pts = current.strokePoints[aid]
+            if (pts) actionPoints.push({ actionId: aid, points: pts })
+          }
+        }
+        const computed = computeAutoWeights(rig, actionPoints, command.payload.maxDistance)
+        return {
+          ok: true,
+          project: {
+            ...current,
+            weights: { ...current.weights, [rig.id]: computed },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'rig.paintWeights': {
+        const layer = current.layers[command.payload.layerId]
+        if (!layer || !layer.rigId) {
+          return { ok: false, error: 'Layer has no rig' }
+        }
+        const rigId = layer.rigId
+        const existing = [...(current.weights[rigId] ?? [])]
+        const idx = existing.findIndex(
+          (w) =>
+            w.actionId === command.payload.actionId &&
+            w.pointIndex === command.payload.pointIndex
+        )
+        const entry: Weight = {
+          actionId: command.payload.actionId,
+          pointIndex: command.payload.pointIndex,
+          boneIds: [command.payload.boneId],
+          values: [command.payload.weight]
+        }
+        if (idx >= 0) existing[idx] = entry
+        else existing.push(entry)
+        return {
+          ok: true,
+          project: {
+            ...current,
+            weights: { ...current.weights, [rigId]: existing },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'rig.pose': {
+        const layer = current.layers[command.payload.layerId]
+        if (!layer || !layer.rigId) {
+          return { ok: false, error: 'Layer has no rig' }
+        }
+        const rig = current.rigs[layer.rigId]
+        if (!rig || !rig.bones.some((b) => b.id === command.payload.boneId)) {
+          return { ok: false, error: 'Bone not found in rig' }
+        }
+        const frame = command.payload.frame ?? 1
+        const filtered = current.keyframes.filter(
+          (k) =>
+            !(
+              k.targetType === 'bone' &&
+              k.targetId === command.payload.boneId &&
+              k.property === 'rotation' &&
+              k.frame === frame
+            )
+        )
+        return {
+          ok: true,
+          project: {
+            ...current,
+            durationFrames: Math.max(current.durationFrames, frame),
+            keyframes: [
+              ...filtered,
+              {
+                targetType: 'bone',
+                targetId: command.payload.boneId,
+                property: 'rotation',
+                frame,
+                value: command.payload.angle,
+                easing: 'linear'
+              }
+            ],
             updatedAt: now
           }
         }

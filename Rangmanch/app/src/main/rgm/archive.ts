@@ -4,11 +4,15 @@ import { z } from 'zod'
 import {
   drawingActionSchema,
   manifestSchema,
+  rigSchema,
   validateProject,
+  weightSchema,
   type DrawingAction,
   type Manifest,
   type Project,
-  type StrokePoint
+  type Rig,
+  type StrokePoint,
+  type Weight
 } from '../../shared/schema'
 
 export const RGM_MIMETYPE = 'application/x-rangmanch'
@@ -124,10 +128,18 @@ export function serializeRgmArchive(project: Project, appVersion = '0.1.0'): Uin
     addEntry(`cels/${cel.id}.bin`, celBinBytes)
   }
 
+  for (const rig of Object.values(project.rigs)) {
+    addEntry(`rigs/${rig.id}.json`, encoder.encode(JSON.stringify(rig, null, 2)))
+    const rigWeights = project.weights[rig.id] ?? []
+    addEntry(`rigs/${rig.id}.bin`, encoder.encode(JSON.stringify(rigWeights)))
+  }
+
   const projectJson = {
     ...project,
     actions: undefined,
-    strokePoints: undefined
+    strokePoints: undefined,
+    rigs: undefined,
+    weights: undefined
   }
   addEntry('project.json', encoder.encode(JSON.stringify(projectJson, null, 2)))
 
@@ -211,6 +223,27 @@ export function parseRgmArchive(archiveBytes: Uint8Array): ParseRgmResult {
     const rawProject = JSON.parse(decoder.decode(projectBytes)) as Record<string, unknown>
     const actions: Record<string, DrawingAction> = {}
     const strokePoints: Record<string, StrokePoint[]> = {}
+    const rigs: Record<string, Rig> = {}
+    const weights: Record<string, Weight[]> = {}
+
+    const layersRecord = (rawProject['layers'] ?? {}) as Record<string, { rigId?: string | null }>
+    for (const layer of Object.values(layersRecord)) {
+      if (!layer.rigId) continue
+      const rigBytes = entries[`rigs/${layer.rigId}.json`]
+      const weightBytes = entries[`rigs/${layer.rigId}.bin`]
+      if (rigBytes) {
+        const rigParsed = rigSchema.safeParse(JSON.parse(decoder.decode(rigBytes)))
+        if (rigParsed.success) {
+          rigs[layer.rigId] = rigParsed.data
+        }
+      }
+      if (weightBytes) {
+        const weightParsed = z.array(weightSchema).safeParse(JSON.parse(decoder.decode(weightBytes)))
+        if (weightParsed.success) {
+          weights[layer.rigId] = weightParsed.data
+        }
+      }
+    }
 
     const celsRecord = (rawProject['cels'] ?? {}) as Record<string, { id: string }>
     for (const celId of Object.keys(celsRecord)) {
@@ -236,7 +269,9 @@ export function parseRgmArchive(archiveBytes: Uint8Array): ParseRgmResult {
     const fullProject = validateProject({
       ...rawProject,
       actions,
-      strokePoints
+      strokePoints,
+      rigs: Object.keys(rigs).length > 0 ? rigs : (rawProject['rigs'] ?? {}),
+      weights: Object.keys(weights).length > 0 ? weights : (rawProject['weights'] ?? {})
     })
 
     if (!fullProject.ok) {

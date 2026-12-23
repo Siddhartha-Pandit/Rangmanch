@@ -35,7 +35,7 @@ import { ExportDialog } from '../components/ExportDialog'
 import { LayersPanel } from '../components/LayersPanel'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { TimelinePanel } from '../components/TimelinePanel'
-import { Button, Dialog, SliderWithInput, ToolButton } from '../components/ui'
+import { Button, Dialog, Panel, SliderWithInput, ToolButton } from '../components/ui'
 import type { ThemeMode } from '../theme/tokens'
 import './StudioShell.css'
 
@@ -175,6 +175,8 @@ export function StudioShell({
   const [rightPanelMode, setRightPanelMode] = useState<'layers' | 'color' | 'brushes' | 'ai'>('layers')
   const [exportOpen, setExportOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [manchMode, setManchMode] = useState(false)
+  const [selectedBoneId, setSelectedBoneId] = useState<string | null>(null)
   const [previousColor, setPreviousColor] = useState(brushColor)
   const [rightOpen, setRightOpen] = useState(true)
   const [timelineOpen, setTimelineOpen] = useState(true)
@@ -312,9 +314,13 @@ export function StudioShell({
         </div>
 
         <div className="rm-topbar-group">
-          <Button variant="secondary">
+          <Button
+            variant={manchMode ? 'primary' : 'secondary'}
+            data-testid="manch-mode-btn"
+            onClick={() => setManchMode((m) => !m)}
+          >
             <Bone size={20} />
-            Manch
+            {manchMode ? 'Done' : 'Manch'}
           </Button>
           <ToolButton
             label="AI status"
@@ -560,6 +566,9 @@ export function StudioShell({
               viewRotationDeg={viewRotationDeg}
               aiDrawingStroke={aiDrawingStroke}
               aiIsDrawing={aiIsDrawing}
+              manchMode={manchMode}
+              selectedBoneId={selectedBoneId}
+              onSelectBone={setSelectedBoneId}
               onChangeSelectionShape={setSelectionShape}
               onCommitStroke={(celId, points) =>
                 onCommitStroke(celId, brushSize, brushOpacity, points)
@@ -648,7 +657,118 @@ export function StudioShell({
 
         {rightOpen ? (
           <aside className="rm-right-col" data-testid="studio-right-col">
-            {rightPanelMode === 'color' ? (
+            {manchMode ? (
+              <Panel
+                title="Manch (Rig)"
+                actions={
+                  <Button
+                    variant="primary"
+                    onClick={() => setManchMode(false)}
+                  >
+                    Done
+                  </Button>
+                }
+              >
+                <div className="rm-new-form" data-testid="manch-panel">
+                  <div className="rm-chip-row">
+                    <Button
+                      variant="primary"
+                      data-testid="add-bone-btn"
+                      onClick={() => {
+                        const bid = globalThis.crypto.randomUUID()
+                        const activeLayer = project.layers[activeLayerId]
+                        const rig = activeLayer?.rigId ? project.rigs[activeLayer.rigId] : undefined
+                        const boneCount = (rig?.bones.length ?? 0) + 1
+                        onCommand({
+                          type: 'rig.addBone',
+                          payload: {
+                            layerId: activeLayerId,
+                            boneId: bid,
+                            parentId: selectedBoneId,
+                            name: `Bone ${boneCount}`,
+                            x: project.width / 2,
+                            y: project.height / 2,
+                            length: 120,
+                            angle: 0
+                          }
+                        })
+                        setSelectedBoneId(bid)
+                      }}
+                    >
+                      Add bone
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      data-testid="auto-weights-btn"
+                      onClick={() =>
+                        onCommand({
+                          type: 'rig.autoWeights',
+                          payload: { layerId: activeLayerId }
+                        })
+                      }
+                    >
+                      Auto weights
+                    </Button>
+                  </div>
+
+                  {selectedBoneId ? (
+                    <div className="rm-chip-row">
+                      <Button
+                        variant="secondary"
+                        onClick={() =>
+                          onCommand({
+                            type: 'rig.pose',
+                            payload: {
+                              layerId: activeLayerId,
+                              boneId: selectedBoneId,
+                              angle: -30,
+                              frame: currentFrame
+                            }
+                          })
+                        }
+                      >
+                        Pose -30°
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          onCommand({
+                            type: 'rig.deleteBone',
+                            payload: { layerId: activeLayerId, boneId: selectedBoneId }
+                          })
+                          setSelectedBoneId(null)
+                        }}
+                      >
+                        Delete bone
+                      </Button>
+                    </div>
+                  ) : null}
+
+                  <div className="rm-field">
+                    <span className="rm-field-label">Bone tree</span>
+                    {(() => {
+                      const activeLayer = project.layers[activeLayerId]
+                      const rig = activeLayer?.rigId ? project.rigs[activeLayer.rigId] : undefined
+                      if (!rig || rig.bones.length === 0) {
+                        return <span className="rm-empty-hint">No bones yet — click Add bone</span>
+                      }
+                      return rig.bones.map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          className="rm-layer-row"
+                          data-active={b.id === selectedBoneId ? 'true' : 'false'}
+                          onClick={() => setSelectedBoneId(b.id)}
+                        >
+                          <Bone size={14} style={{ color: 'var(--rm-secondary)' }} />
+                          <span className="rm-layer-name">{b.name}</span>
+                        </button>
+                      ))
+                    })()}
+                  </div>
+                </div>
+              </Panel>
+            ) : rightPanelMode === 'color' ? (
               <ColorPickerPanel
                 color={brushColor}
                 previousColor={previousColor}

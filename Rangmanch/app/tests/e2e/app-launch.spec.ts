@@ -126,6 +126,14 @@ test('Start screen, New project presets, and Studio shell in light and dark them
         await expect(window.getByTestId('export-fmt-svg')).toBeVisible()
         await window.getByTestId('export-cancel-btn').click()
         await expect(window.getByTestId('export-dialog')).not.toBeVisible()
+
+        // Test Manch rig mode: add bone, auto weights, done
+        await window.getByTestId('manch-mode-btn').click()
+        await expect(window.getByTestId('manch-panel')).toBeVisible()
+        await window.getByTestId('add-bone-btn').click()
+        await expect(window.getByTestId('manch-panel')).toContainText('Bone 1')
+        await window.getByTestId('manch-mode-btn').click()
+        await expect(window.getByTestId('manch-panel')).not.toBeVisible()
       }
 
       await window.getByTestId('home-btn').click()

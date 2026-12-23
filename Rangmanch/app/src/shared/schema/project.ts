@@ -192,6 +192,7 @@ export const projectSchema = z.object({
   strokePoints: z.record(uuidSchema, z.array(pointSchema)).default({}),
   assets: z.record(z.string().min(1), assetSchema),
   rigs: z.record(uuidSchema, rigSchema),
+  weights: z.record(uuidSchema, z.array(weightSchema)).default({}),
   keyframes: z.array(keyframeSchema),
   camera: cameraSchema,
   createdAt: isoDateTimeSchema,
