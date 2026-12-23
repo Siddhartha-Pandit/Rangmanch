@@ -1,0 +1,17 @@
+{
+  "id": "oil-flat-tip",
+  "name": "Flat Tip Oil",
+  "group": "Oil",
+  "tip": "flat",
+  "spacing": 0.15,
+  "jitter": 0.05,
+  "scatter": 0,
+  "grain": 0.3,
+  "wetness": 0.6,
+  "mixing": 0.6,
+  "pressureCurve": [
+    0.4,
+    0.8,
+    1
+  ]
+}

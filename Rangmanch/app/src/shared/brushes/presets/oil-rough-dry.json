@@ -1,0 +1,17 @@
+{
+  "id": "oil-rough-dry",
+  "name": "Rough on Dry",
+  "group": "Oil",
+  "tip": "textured",
+  "spacing": 0.2,
+  "jitter": 0.18,
+  "scatter": 0.06,
+  "grain": 0.75,
+  "wetness": 0.25,
+  "mixing": 0.35,
+  "pressureCurve": [
+    0.45,
+    0.85,
+    1
+  ]
+}

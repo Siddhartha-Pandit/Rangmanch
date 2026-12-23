@@ -1,0 +1,17 @@
+{
+  "id": "watercolor-blending-2",
+  "name": "Water Blending 2",
+  "group": "Watercolor",
+  "tip": "cloud",
+  "spacing": 0.22,
+  "jitter": 0.15,
+  "scatter": 0.08,
+  "grain": 0.15,
+  "wetness": 0.98,
+  "mixing": 0.9,
+  "pressureCurve": [
+    0.35,
+    0.8,
+    1
+  ]
+}

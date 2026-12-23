@@ -1,0 +1,17 @@
+{
+  "id": "oil-smooth-round",
+  "name": "Smooth Round Tip Oil",
+  "group": "Oil",
+  "tip": "round",
+  "spacing": 0.14,
+  "jitter": 0.04,
+  "scatter": 0,
+  "grain": 0.2,
+  "wetness": 0.65,
+  "mixing": 0.65,
+  "pressureCurve": [
+    0.35,
+    0.75,
+    1
+  ]
+}

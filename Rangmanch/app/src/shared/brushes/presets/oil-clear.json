@@ -1,0 +1,17 @@
+{
+  "id": "oil-clear",
+  "name": "Clear Oil",
+  "group": "Oil",
+  "tip": "soft",
+  "spacing": 0.15,
+  "jitter": 0,
+  "scatter": 0,
+  "grain": 0.1,
+  "wetness": 0.9,
+  "mixing": 0.95,
+  "pressureCurve": [
+    0.3,
+    0.75,
+    1
+  ]
+}

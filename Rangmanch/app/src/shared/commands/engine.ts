@@ -583,7 +583,8 @@ export class CommandProcessor {
       }
 
       case 'stroke.add':
-      case 'stroke.erase': {
+      case 'stroke.erase':
+      case 'stroke.smudge': {
         const cel = current.cels[command.payload.celId]
         if (!cel) {
           return { ok: false, error: `Cel "${command.payload.celId}" not found` }
@@ -604,12 +605,20 @@ export class CommandProcessor {
           return { ok: false, error: `Action "${actionId}" already exists` }
         }
 
-        const isErase = command.type === 'stroke.erase'
+        const actionType =
+          command.type === 'stroke.erase'
+            ? 'erase'
+            : command.type === 'stroke.smudge'
+              ? 'smudge'
+              : 'stroke'
+        const actionColor =
+          command.type === 'stroke.add' ? command.payload.color : '#000000'
+
         const action: DrawingAction = {
           id: actionId,
-          type: isErase ? 'erase' : 'stroke',
+          type: actionType,
           brushId: command.payload.brushId,
-          color: isErase ? '#000000' : command.payload.color,
+          color: actionColor,
           size: command.payload.size,
           opacity: command.payload.opacity,
           seed: command.payload.seed ?? Math.floor(Math.random() * 2_147_483_647),

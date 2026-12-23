@@ -1,0 +1,17 @@
+{
+  "id": "watercolor-round",
+  "name": "Round Watercolor",
+  "group": "Watercolor",
+  "tip": "soft",
+  "spacing": 0.15,
+  "jitter": 0.05,
+  "scatter": 0,
+  "grain": 0.2,
+  "wetness": 0.8,
+  "mixing": 0.45,
+  "pressureCurve": [
+    0.25,
+    0.7,
+    1
+  ]
+}

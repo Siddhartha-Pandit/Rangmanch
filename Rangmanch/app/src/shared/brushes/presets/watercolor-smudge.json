@@ -1,0 +1,17 @@
+{
+  "id": "watercolor-smudge",
+  "name": "Default Smudge",
+  "group": "Watercolor",
+  "tip": "soft",
+  "spacing": 0.15,
+  "jitter": 0,
+  "scatter": 0,
+  "grain": 0,
+  "wetness": 1,
+  "mixing": 1,
+  "pressureCurve": [
+    0.4,
+    0.8,
+    1
+  ]
+}

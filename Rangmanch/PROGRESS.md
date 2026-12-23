@@ -1,9 +1,9 @@
 # Rangmanch: progress
 
 ## Current position
-- **Current step:** 18. Smudge and wet paint
-- **Last finished task:** 17.3 Show visible "AI is drawing" badge on the canvas stage and add unit tests for progressive AI drawing & stop/undo
-- **Next action:** implement Step 18 (smudge tool, watercolor & oil brush presets, wet paint mixing, and MCP smudge command)
+- **Current step:** 19. Keyframes and camera
+- **Last finished task:** 18.3 Add unit tests verifying smudge & wet paint mix colors and replay identically after `.rgm` reopening
+- **Next action:** implement Step 19 (keyframe.set, keyframe.delete, easing curves linear/easeIn/easeOut/easeInOut/hold, camera zoom with `scale`, and blue keyframe diamonds on timeline)
 - **Last updated:** 2026-12-23
 
 ## Steps
@@ -28,16 +28,16 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 15 | Export | Done | `npm run typecheck`, `npm run build`, `npm test` (31/31), `npm run test:e2e` (1/1) |
 | 16 | MCP server and security | Done | `npm run typecheck`, `npm run build`, `npm test` (32/32), `npm run test:e2e` (1/1) |
 | 17 | AI drawing | Done | `npm run typecheck`, `npm run build`, `npm test` (34/34), `npm run test:e2e` (1/1) |
-| 18 | Smudge and wet paint | In progress | |
-| 19 | Keyframes and camera | Not started | |
+| 18 | Smudge and wet paint | Done | `npm run typecheck`, `npm run build`, `npm test` (36/36), `npm run test:e2e` (1/1) |
+| 19 | Keyframes and camera | In progress | |
 | 20 | Bones | Not started | |
 | 21 | Settings, testing and fixes | Not started | |
 | 22 | Deploy | Not started | |
 
 ## Tasks for the current step
-- [ ] 18.1 Add JSON brush presets for Watercolor (8 brushes) and Oil (7 brushes) in `src/shared/brushes/presets/`
-- [ ] 18.2 Add `stroke.smudge` command in `CommandProcessor` + wet paint / smudge color mixing in `WebGLCanvas` & `StudioCanvas`
-- [ ] 18.3 Add unit tests verifying smudge & wet paint mix colors and replay identically after `.rgm` reopening
+- [ ] 19.1 Add `keyframe.set` and `keyframe.delete` commands in `CommandProcessor` (one per target/property/frame; camera zoom via `scale`) + easing evaluator (`linear`, `easeIn`, `easeOut`, `easeInOut`, `hold`)
+- [ ] 19.2 Apply animated layer & camera transforms at `currentFrame` in `StudioCanvas` and `buildProjectSvg`
+- [ ] 19.3 Add blue keyframe diamonds, Add Keyframe, and Easing selector to `TimelinePanel` + unit tests
 
 ## Waiting for the user
 None.

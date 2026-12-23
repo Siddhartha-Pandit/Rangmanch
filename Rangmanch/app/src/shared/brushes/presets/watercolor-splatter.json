@@ -1,0 +1,17 @@
+{
+  "id": "watercolor-splatter",
+  "name": "Splatter Watercolor",
+  "group": "Watercolor",
+  "tip": "textured",
+  "spacing": 0.45,
+  "jitter": 0.55,
+  "scatter": 0.75,
+  "grain": 0.4,
+  "wetness": 0.9,
+  "mixing": 0.2,
+  "pressureCurve": [
+    0.4,
+    0.8,
+    1
+  ]
+}

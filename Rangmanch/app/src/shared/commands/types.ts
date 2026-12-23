@@ -134,6 +134,20 @@ export const eraseStrokeCommandSchema = z.object({
   })
 })
 
+export const smudgeStrokeCommandSchema = z.object({
+  type: z.literal('stroke.smudge'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionId: uuidSchema.optional(),
+    celId: uuidSchema,
+    brushId: z.string().min(1).default('watercolor-smudge'),
+    size: z.number().min(1).max(1000),
+    opacity: z.number().min(0.01).max(1),
+    seed: z.number().int().optional(),
+    points: z.array(pointSchema).min(1)
+  })
+})
+
 export const removeStrokeCommandSchema = z.object({
   type: z.literal('stroke.remove'),
   source: commandSourceSchema.optional(),
@@ -309,6 +323,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   updateProjectCommandSchema,
   addStrokeCommandSchema,
   eraseStrokeCommandSchema,
+  smudgeStrokeCommandSchema,
   removeStrokeCommandSchema,
   fillAddCommandSchema,
   selectionTransformCommandSchema,

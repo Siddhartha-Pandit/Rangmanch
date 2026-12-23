@@ -34,6 +34,7 @@ export interface StudioCanvasProps {
   onChangeSelectionShape: (shape: SelectionShape | null) => void
   onCommitStroke: (celId: string, points: StrokePoint[]) => { ok: boolean; error?: string }
   onCommitErase: (celId: string, points: StrokePoint[]) => { ok: boolean; error?: string }
+  onCommitSmudge?: (celId: string, points: StrokePoint[]) => { ok: boolean; error?: string }
   onRemoveStroke: (celId: string, actionId: string) => { ok: boolean; error?: string }
   onCommitFill: (
     celId: string,
@@ -88,6 +89,7 @@ export function StudioCanvas({
   onChangeSelectionShape,
   onCommitStroke,
   onCommitErase,
+  onCommitSmudge,
   onRemoveStroke,
   onCommitFill,
   onPickColor,
@@ -132,7 +134,7 @@ export function StudioCanvas({
           })
           continue
         }
-        if (action.type !== 'stroke' && action.type !== 'erase') continue
+        if (action.type !== 'stroke' && action.type !== 'erase' && action.type !== 'smudge') continue
         result.push({
           mode: action.type,
           brushId: action.brushId,
@@ -216,7 +218,7 @@ export function StudioCanvas({
     }
     if (activePointsRef.current.length > 0) {
       allStrokes.push({
-        mode: activeTool === 'eraser' ? 'erase' : 'stroke',
+        mode: activeTool === 'eraser' ? 'erase' : activeTool === 'smudge' ? 'smudge' : 'stroke',
         brushId: activeBrushId,
         seed: 1,
         color: brushColor,
@@ -328,7 +330,7 @@ export function StudioCanvas({
       return
     }
 
-    if ((activeTool !== 'brush' && activeTool !== 'eraser') || !activeCelId) {
+    if ((activeTool !== 'brush' && activeTool !== 'eraser' && activeTool !== 'smudge') || !activeCelId) {
       return
     }
     const activeLayer = project.layers[activeLayerId]
@@ -414,7 +416,9 @@ export function StudioCanvas({
       const res =
         activeTool === 'eraser'
           ? onCommitErase(activeCelId, points)
-          : onCommitStroke(activeCelId, points)
+          : activeTool === 'smudge' && onCommitSmudge
+            ? onCommitSmudge(activeCelId, points)
+            : onCommitStroke(activeCelId, points)
       if (!res.ok && res.error) {
         onDrawBlocked?.(res.error)
       }

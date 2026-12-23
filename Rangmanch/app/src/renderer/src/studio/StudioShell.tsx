@@ -567,6 +567,18 @@ export function StudioShell({
               onCommitErase={(celId, points) =>
                 onCommitErase(celId, eraserSize, eraserOpacity, points)
               }
+              onCommitSmudge={(celId, points) =>
+                onCommand({
+                  type: 'stroke.smudge',
+                  payload: {
+                    celId,
+                    brushId: 'watercolor-smudge',
+                    size: brushSize,
+                    opacity: brushOpacity / 100,
+                    points
+                  }
+                })
+              }
               onRemoveStroke={onRemoveStroke}
               onCommitFill={(celId, x, y, needsConfirm) => {
                 if (needsConfirm) {

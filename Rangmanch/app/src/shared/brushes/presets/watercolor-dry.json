@@ -1,0 +1,17 @@
+{
+  "id": "watercolor-dry",
+  "name": "Dry Watercolor",
+  "group": "Watercolor",
+  "tip": "textured",
+  "spacing": 0.2,
+  "jitter": 0.15,
+  "scatter": 0.05,
+  "grain": 0.7,
+  "wetness": 0.3,
+  "mixing": 0.2,
+  "pressureCurve": [
+    0.3,
+    0.7,
+    1
+  ]
+}

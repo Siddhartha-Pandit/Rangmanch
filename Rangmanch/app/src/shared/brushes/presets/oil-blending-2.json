@@ -1,0 +1,17 @@
+{
+  "id": "oil-blending-2",
+  "name": "Oil Blending 2",
+  "group": "Oil",
+  "tip": "flat",
+  "spacing": 0.18,
+  "jitter": 0.1,
+  "scatter": 0.04,
+  "grain": 0.45,
+  "wetness": 0.8,
+  "mixing": 0.85,
+  "pressureCurve": [
+    0.4,
+    0.8,
+    1
+  ]
+}

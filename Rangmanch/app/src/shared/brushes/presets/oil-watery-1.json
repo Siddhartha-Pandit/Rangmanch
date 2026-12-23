@@ -1,0 +1,17 @@
+{
+  "id": "oil-watery-1",
+  "name": "Watery Oil 1",
+  "group": "Oil",
+  "tip": "soft",
+  "spacing": 0.18,
+  "jitter": 0.1,
+  "scatter": 0.04,
+  "grain": 0.2,
+  "wetness": 0.85,
+  "mixing": 0.7,
+  "pressureCurve": [
+    0.3,
+    0.75,
+    1
+  ]
+}

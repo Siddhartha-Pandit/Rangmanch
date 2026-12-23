@@ -1,9 +1,10 @@
 import { getBrushById, sampleBrushStamps } from '../../../shared/brushes'
+import { mixWetPaint, type RgbaSample } from '../../../shared/brushes/wetPaint'
 import { computeFloodFill } from '../../../shared/fill'
 import type { StrokePoint } from '../../../shared/schema'
 
 export interface RenderStroke {
-  mode: 'stroke' | 'erase' | 'fill'
+  mode: 'stroke' | 'erase' | 'smudge' | 'fill'
   brushId?: string
   seed?: number
   color: string
@@ -390,6 +391,17 @@ export class WebGLCanvas {
         continue
       }
 
+      if (stroke.mode === 'smudge') {
+        const brush = getBrushById(stroke.brushId ?? 'watercolor-smudge')
+        this.renderSmudgeAction(canvasWidth, canvasHeight, stroke, brush.mixing || 0.85, brush.wetness || 0.9)
+        gl.useProgram(this.program)
+        gl.uniform2f(this.resolutionLoc, canvasWidth, canvasHeight)
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
+        gl.enableVertexAttribArray(this.positionLoc)
+        gl.vertexAttribPointer(this.positionLoc, 2, gl.FLOAT, false, 0, 0)
+        continue
+      }
+
       const brush = stroke.mode === 'stroke' ? getBrushById(stroke.brushId) : null
       const useStampEngine =
         brush &&
@@ -476,6 +488,63 @@ export class WebGLCanvas {
       }
       gl.bufferData(gl.ARRAY_BUFFER, verts, gl.DYNAMIC_DRAW)
       gl.drawArrays(gl.TRIANGLES, 0, verts.length / 2)
+    }
+  }
+
+  private renderSmudgeAction(
+    canvasWidth: number,
+    canvasHeight: number,
+    stroke: RenderStroke,
+    mixing: number,
+    wetness: number
+  ): void {
+    const gl = this.gl
+    if (!gl || !this.program || !this.buffer || stroke.points.length === 0) return
+
+    const first = stroke.points[0]!
+    const nx = first.x / Math.max(1, canvasWidth)
+    const ny = first.y / Math.max(1, canvasHeight)
+    const px = Math.max(0, Math.min(gl.canvas.width - 1, Math.round(nx * gl.canvas.width)))
+    const py = Math.max(0, Math.min(gl.canvas.height - 1, Math.round((1 - ny) * gl.canvas.height)))
+    const pixel = new Uint8Array(4)
+    gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+    if ((pixel[3] ?? 0) === 0) {
+      // Smudging an empty area does nothing
+      return
+    }
+
+    let carried: RgbaSample = {
+      r: (pixel[0] ?? 0) / 255,
+      g: (pixel[1] ?? 0) / 255,
+      b: (pixel[2] ?? 0) / 255,
+      a: ((pixel[3] ?? 0) / 255) * stroke.opacity
+    }
+
+    gl.useProgram(this.program)
+    gl.uniform2f(this.resolutionLoc, canvasWidth, canvasHeight)
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
+    gl.enableVertexAttribArray(this.positionLoc)
+    gl.vertexAttribPointer(this.positionLoc, 2, gl.FLOAT, false, 0, 0)
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+
+    for (let i = 1; i < stroke.points.length; i++) {
+      const p0 = stroke.points[i - 1]!
+      const p1 = stroke.points[i]!
+      const sx = Math.max(0, Math.min(gl.canvas.width - 1, Math.round((p1.x / Math.max(1, canvasWidth)) * gl.canvas.width)))
+      const sy = Math.max(0, Math.min(gl.canvas.height - 1, Math.round((1 - p1.y / Math.max(1, canvasHeight)) * gl.canvas.height)))
+      gl.readPixels(sx, sy, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+      const underlying: RgbaSample = {
+        r: (pixel[0] ?? 0) / 255,
+        g: (pixel[1] ?? 0) / 255,
+        b: (pixel[2] ?? 0) / 255,
+        a: (pixel[3] ?? 0) / 255
+      }
+      carried = mixWetPaint(carried, underlying, mixing, wetness)
+      const segVerts = buildStrokeTriangles([p0, p1], stroke.size)
+      if (segVerts.length === 0) continue
+      gl.uniform4f(this.colorLoc, carried.r, carried.g, carried.b, carried.a)
+      gl.bufferData(gl.ARRAY_BUFFER, segVerts, gl.DYNAMIC_DRAW)
+      gl.drawArrays(gl.TRIANGLES, 0, segVerts.length / 2)
     }
   }
 
