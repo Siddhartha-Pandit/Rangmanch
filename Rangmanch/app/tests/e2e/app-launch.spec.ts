@@ -1,7 +1,8 @@
 import { _electron as electron, expect, test } from '@playwright/test'
 import { resolve } from 'path'
+import { SIZE_PRESETS } from '../../src/shared/presets'
 
-test('opens the main Electron window with Studio shell in light and dark themes at 1280x720', async () => {
+test('Start screen, New project presets, and Studio shell in light and dark themes at 1280x720', async () => {
   const appDir = resolve(__dirname, '../..')
   const electronApp = await electron.launch({
     args: [resolve(appDir, 'out/main/index.js')]
@@ -26,25 +27,7 @@ test('opens the main Electron window with Studio shell in light and dark themes 
 
     await window.setViewportSize({ width: 1280, height: 720 })
 
-    const topbar = window.getByTestId('studio-topbar')
-    const rail = window.getByTestId('studio-tool-rail')
-    const rightCol = window.getByTestId('studio-right-col')
-    const timeline = window.getByTestId('studio-timeline')
-
-    await expect(topbar).toBeVisible()
-    await expect(rail).toBeVisible()
-    await expect(rightCol).toBeVisible()
-    await expect(timeline).toBeVisible()
-
-    const topbarBox = await topbar.boundingBox()
-    const railBox = await rail.boundingBox()
-    const rightBox = await rightCol.boundingBox()
-    const timelineBox = await timeline.boundingBox()
-
-    expect(topbarBox?.height).toBe(48)
-    expect(railBox?.width).toBe(56)
-    expect(rightBox?.width).toBe(280)
-    expect(timelineBox?.height).toBe(220)
+    await expect(window.getByTestId('start-screen')).toBeVisible()
 
     // Verify theme switching between light and dark palettes
     const initialTheme = await window.evaluate(() =>
@@ -58,10 +41,31 @@ test('opens the main Electron window with Studio shell in light and dark themes 
     )
     expect(toggledTheme).toBe(initialTheme === 'light' ? 'dark' : 'light')
 
-    const bgColor = await window.evaluate(() =>
-      getComputedStyle(document.body).getPropertyValue('background-color')
-    )
-    expect(bgColor.length).toBeGreaterThan(0)
+    // Verify every preset creates a project with the right size
+    for (const preset of SIZE_PRESETS) {
+      await window.getByTestId('new-project-btn').click()
+      await window.getByTestId(`preset-${preset.id}`).click()
+      await window.getByTestId('create-project-btn').click()
+
+      const stageInfo = window.getByTestId('studio-stage-info')
+      await expect(stageInfo).toBeVisible()
+      await expect(stageInfo).toContainText(`${preset.width} × ${preset.height}`)
+
+      if (preset.id === '16:9') {
+        const topbarBox = await window.getByTestId('studio-topbar').boundingBox()
+        const railBox = await window.getByTestId('studio-tool-rail').boundingBox()
+        const rightBox = await window.getByTestId('studio-right-col').boundingBox()
+        const timelineBox = await window.getByTestId('studio-timeline').boundingBox()
+
+        expect(topbarBox?.height).toBe(48)
+        expect(railBox?.width).toBe(56)
+        expect(rightBox?.width).toBe(280)
+        expect(timelineBox?.height).toBe(220)
+      }
+
+      await window.getByTestId('home-btn').click()
+      await expect(window.getByTestId('start-screen')).toBeVisible()
+    }
   } finally {
     await electronApp.close()
   }

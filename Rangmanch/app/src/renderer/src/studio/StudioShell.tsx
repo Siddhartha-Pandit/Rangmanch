@@ -32,9 +32,22 @@ export type StudioTool = 'brush' | 'eraser' | 'smudge' | 'fill' | 'selection'
 export interface StudioShellProps {
   theme: ThemeMode
   onToggleTheme: () => void
+  onGoHome: () => void
+  projectName: string
+  projectWidth: number
+  projectHeight: number
+  projectFps: number
 }
 
-export function StudioShell({ theme, onToggleTheme }: StudioShellProps): JSX.Element {
+export function StudioShell({
+  theme,
+  onToggleTheme,
+  onGoHome,
+  projectName,
+  projectWidth,
+  projectHeight,
+  projectFps
+}: StudioShellProps): JSX.Element {
   const [activeTool, setActiveTool] = useState<StudioTool>('brush')
   const [brushSize, setBrushSize] = useState(16)
   const [brushOpacity, setBrushOpacity] = useState(100)
@@ -46,7 +59,7 @@ export function StudioShell({ theme, onToggleTheme }: StudioShellProps): JSX.Ele
       <header className="rm-topbar" data-testid="studio-topbar">
         <div className="rm-topbar-group">
           <span className="rm-brand">Rangmanch</span>
-          <ToolButton label="Home" icon={<Home size={20} />} />
+          <ToolButton label="Home" data-testid="home-btn" icon={<Home size={20} />} onClick={onGoHome} />
           <ToolButton label="Save" shortcut="Ctrl+S" icon={<Save size={20} />} />
           <ToolButton label="Undo" shortcut="Ctrl+Z" icon={<Undo2 size={20} />} />
           <ToolButton label="Redo" shortcut="Ctrl+Y" icon={<Redo2 size={20} />} />
@@ -162,8 +175,12 @@ export function StudioShell({ theme, onToggleTheme }: StudioShellProps): JSX.Ele
           </div>
 
           <div className="rm-canvas-stage-area">
-            <div className="rm-stage-placeholder">
-              Stage ready — draw or add a frame
+            <div
+              className="rm-stage-placeholder"
+              data-testid="studio-stage-info"
+              style={{ aspectRatio: `${projectWidth} / ${projectHeight}` }}
+            >
+              {projectName} · {projectWidth} × {projectHeight} — draw or add a frame
             </div>
           </div>
         </main>
@@ -192,7 +209,7 @@ export function StudioShell({ theme, onToggleTheme }: StudioShellProps): JSX.Ele
               </div>
             }
           >
-            <p className="rm-empty-hint rm-tabular">Frame 1 / 1 · 24 fps</p>
+            <p className="rm-empty-hint rm-tabular">Frame 1 / 1 · {projectFps} fps</p>
           </Panel>
         </section>
       ) : null}

@@ -1,9 +1,9 @@
 # Rangmanch: progress
 
 ## Current position
-- **Current step:** 4. Start and New project
-- **Last finished task:** 3.3 Build Studio shell and verify Light/Dark themes at 1280x720
-- **Next action:** split Step 4 (Start and New project) into tasks in `PROGRESS.md` and implement the Start screen and New project dialog
+- **Current step:** 5. Canvas and first pen
+- **Last finished task:** 4.3 Wire Start <-> Studio navigation and add unit + Playwright tests verifying every preset creates a project with the right size
+- **Next action:** build WebGL2 canvas, vector stroke data storage (`stroke.add` command), and mouse/stylus pointer input
 - **Last updated:** 2026-12-23
 
 ## Steps
@@ -14,8 +14,8 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 1 | Project setup | Done | `npm run typecheck`, `npm run build`, `npm test` (1/1), `npm run test:e2e` (1/1) |
 | 2 | Schema and commands | Done | `npm run typecheck`, `npm test` (9/9 passed) |
 | 3 | Design and Studio shell | Done | `npm run typecheck`, `npm run build`, `npm test` (9/9), `npm run test:e2e` (1/1) |
-| 4 | Start and New project | In progress | |
-| 5 | Canvas and first pen | Not started | |
+| 4 | Start and New project | Done | `npm run typecheck`, `npm run build`, `npm test` (11/11), `npm run test:e2e` (1/1) |
+| 5 | Canvas and first pen | In progress | |
 | 6 | Basic tools | Not started | |
 | 7 | Save and open | Not started | |
 | 8 | Layers | Not started | |
@@ -35,9 +35,9 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 22 | Deploy | Not started | |
 
 ## Tasks for the current step
-- [ ] 4.1 Make `CommandProcessor` sandbox-safe and create presets (`src/shared/presets.ts`) + Zustand project store (`src/renderer/src/store/projectStore.ts`)
-- [ ] 4.2 Build `StartScreen` and `NewProjectDialog` with true-shape preset tiles, aspect lock, fps presets/custom, and background options
-- [ ] 4.3 Wire Start <-> Studio navigation and add unit + Playwright tests verifying every preset creates a project with the right size
+- [ ] 5.1 Add `stroke.add` command, stroke action + point storage in `Project`/`CommandProcessor`, and unit tests
+- [ ] 5.2 Build WebGL2 2D vector stroke renderer (`src/renderer/src/canvas/WebGLCanvas.ts`) with tile/viewport support and fallback
+- [ ] 5.3 Connect Pointer Events (mouse, touch, stylus pressure & tilt) in `StudioCanvas` and verify drawing stores stroke data and passes tests
 
 ## Waiting for the user
 None.
