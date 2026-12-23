@@ -1123,6 +1123,182 @@ export class CommandProcessor {
           }
         }
       }
+
+      case 'audio.trim': {
+        const layer = current.layers[command.payload.layerId]
+        if (!layer || (layer.type !== 'audio' && layer.type !== 'video')) {
+          return { ok: false, error: 'Layer is not an audio or video layer' }
+        }
+        if (layer.locked) {
+          return { ok: false, error: `Layer "${layer.name}" is locked` }
+        }
+        if (command.payload.trimOut < command.payload.trimIn) {
+          return { ok: false, error: 'trimOut must be >= trimIn' }
+        }
+        const currentMedia = layer.mediaSettings ?? {
+          trimIn: 0,
+          trimOut: 0,
+          speed: 1,
+          volume: 1,
+          fadeIn: 0,
+          fadeOut: 0
+        }
+        return {
+          ok: true,
+          project: {
+            ...current,
+            layers: {
+              ...current.layers,
+              [layer.id]: {
+                ...layer,
+                mediaSettings: {
+                  ...currentMedia,
+                  trimIn: command.payload.trimIn,
+                  trimOut: command.payload.trimOut
+                }
+              }
+            },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'audio.split': {
+        const layer = current.layers[command.payload.layerId]
+        if (!layer || (layer.type !== 'audio' && layer.type !== 'video')) {
+          return { ok: false, error: 'Layer is not an audio or video layer' }
+        }
+        if (layer.locked) {
+          return { ok: false, error: `Layer "${layer.name}" is locked` }
+        }
+        const { splitFrame } = command.payload
+        const layerEnd = layer.startFrame + layer.duration - 1
+        if (splitFrame <= layer.startFrame || splitFrame > layerEnd) {
+          return { ok: false, error: 'Split frame must be inside the layer range' }
+        }
+
+        const leftDuration = splitFrame - layer.startFrame
+        const rightDuration = layer.duration - leftDuration
+        const splitOffsetSec = leftDuration / current.fps
+
+        const currentMedia = layer.mediaSettings ?? {
+          trimIn: 0,
+          trimOut: 0,
+          speed: 1,
+          volume: 1,
+          fadeIn: 0,
+          fadeOut: 0
+        }
+
+        const newLayerId = command.payload.newLayerId ?? newId()
+        const rightLayer: Layer = {
+          ...layer,
+          id: newLayerId,
+          name: `${layer.name} (part 2)`,
+          startFrame: splitFrame,
+          duration: rightDuration,
+          transform: { ...layer.transform },
+          mediaSettings: {
+            ...currentMedia,
+            trimIn: currentMedia.trimIn + splitOffsetSec
+          }
+        }
+
+        const leftLayer: Layer = {
+          ...layer,
+          duration: leftDuration,
+          mediaSettings: {
+            ...currentMedia,
+            trimOut: currentMedia.trimIn + splitOffsetSec
+          }
+        }
+
+        const nextOrder = [...current.layerOrder]
+        const idx = nextOrder.indexOf(layer.id)
+        nextOrder.splice(idx + 1, 0, newLayerId)
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            layerOrder: nextOrder,
+            layers: {
+              ...current.layers,
+              [layer.id]: leftLayer,
+              [newLayerId]: rightLayer
+            },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'audio.volume': {
+        const layer = current.layers[command.payload.layerId]
+        if (!layer || (layer.type !== 'audio' && layer.type !== 'video')) {
+          return { ok: false, error: 'Layer is not an audio or video layer' }
+        }
+        if (layer.locked) {
+          return { ok: false, error: `Layer "${layer.name}" is locked` }
+        }
+        const currentMedia = layer.mediaSettings ?? {
+          trimIn: 0,
+          trimOut: 0,
+          speed: 1,
+          volume: 1,
+          fadeIn: 0,
+          fadeOut: 0
+        }
+        return {
+          ok: true,
+          project: {
+            ...current,
+            layers: {
+              ...current.layers,
+              [layer.id]: {
+                ...layer,
+                mediaSettings: { ...currentMedia, volume: command.payload.volume }
+              }
+            },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'audio.fade': {
+        const layer = current.layers[command.payload.layerId]
+        if (!layer || (layer.type !== 'audio' && layer.type !== 'video')) {
+          return { ok: false, error: 'Layer is not an audio or video layer' }
+        }
+        if (layer.locked) {
+          return { ok: false, error: `Layer "${layer.name}" is locked` }
+        }
+        const currentMedia = layer.mediaSettings ?? {
+          trimIn: 0,
+          trimOut: 0,
+          speed: 1,
+          volume: 1,
+          fadeIn: 0,
+          fadeOut: 0
+        }
+        return {
+          ok: true,
+          project: {
+            ...current,
+            layers: {
+              ...current.layers,
+              [layer.id]: {
+                ...layer,
+                mediaSettings: {
+                  ...currentMedia,
+                  fadeIn: command.payload.fadeIn,
+                  fadeOut: command.payload.fadeOut
+                }
+              }
+            },
+            updatedAt: now
+          }
+        }
+      }
     }
   }
 }

@@ -258,6 +258,45 @@ export const celHoldCommandSchema = z.object({
   })
 })
 
+export const audioTrimCommandSchema = z.object({
+  type: z.literal('audio.trim'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    layerId: uuidSchema,
+    trimIn: z.number().min(0).finite(),
+    trimOut: z.number().min(0).finite()
+  })
+})
+
+export const audioSplitCommandSchema = z.object({
+  type: z.literal('audio.split'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    layerId: uuidSchema,
+    splitFrame: z.number().int().min(1),
+    newLayerId: uuidSchema.optional()
+  })
+})
+
+export const audioVolumeCommandSchema = z.object({
+  type: z.literal('audio.volume'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    layerId: uuidSchema,
+    volume: z.number().min(0).max(2).finite()
+  })
+})
+
+export const audioFadeCommandSchema = z.object({
+  type: z.literal('audio.fade'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    layerId: uuidSchema,
+    fadeIn: z.number().min(0).finite(),
+    fadeOut: z.number().min(0).finite()
+  })
+})
+
 export const commandSchema = z.discriminatedUnion('type', [
   addLayerCommandSchema,
   deleteLayerCommandSchema,
@@ -279,7 +318,11 @@ export const commandSchema = z.discriminatedUnion('type', [
   celAddCommandSchema,
   celCopyCommandSchema,
   celDeleteCommandSchema,
-  celHoldCommandSchema
+  celHoldCommandSchema,
+  audioTrimCommandSchema,
+  audioSplitCommandSchema,
+  audioVolumeCommandSchema,
+  audioFadeCommandSchema
 ])
 
 export type AppCommand = z.infer<typeof commandSchema>

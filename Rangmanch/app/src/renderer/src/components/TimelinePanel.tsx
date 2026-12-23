@@ -2,13 +2,17 @@ import {
   Camera,
   Copy,
   Layers as LayersIcon,
+  Mic,
   Pause,
   Play,
   Plus,
   Repeat,
-  Trash2
+  Scissors,
+  Square,
+  Trash2,
+  Volume2
 } from 'lucide-react'
-import { type JSX } from 'react'
+import { useState, type JSX } from 'react'
 import type { Project } from '../../../shared/schema'
 import { Button, Panel, ToolButton } from './ui'
 import './TimelinePanel.css'
@@ -25,6 +29,8 @@ export interface TimelinePanelProps {
   onToggleLoop: () => void
   onToggleOnionSkin: () => void
   onSelectLayer: (layerId: string) => void
+  onRecordAudio?: () => void
+  isRecordingAudio?: boolean
   onCommand: (command: unknown) => { ok: boolean; error?: string }
 }
 
@@ -40,11 +46,16 @@ export function TimelinePanel({
   onToggleLoop,
   onToggleOnionSkin,
   onSelectLayer,
+  onRecordAudio,
+  isRecordingAudio = false,
   onCommand
 }: TimelinePanelProps): JSX.Element {
+  const [splitError, setSplitError] = useState<string | null>(null)
   const totalFrames = Math.max(project.durationFrames, 1)
   const frameNumbers = Array.from({ length: totalFrames }, (_, i) => i + 1)
 
+  const activeLayer = project.layers[activeLayerId]
+  const isAudioLayer = activeLayer?.type === 'audio' || activeLayer?.type === 'video'
   const activeLayerCels = Object.values(project.cels).filter((c) => c.layerId === activeLayerId)
   const currentCel = activeLayerCels.find(
     (c) => currentFrame >= c.startFrame && currentFrame < c.startFrame + c.holdFrames
@@ -143,10 +154,54 @@ export function TimelinePanel({
             icon={<Trash2 size={18} />}
             onClick={handleDeleteFrame}
           />
+          {onRecordAudio ? (
+            <ToolButton
+              label={isRecordingAudio ? 'Stop recording' : 'Record audio'}
+              data-testid="record-audio-btn"
+              active={isRecordingAudio}
+              icon={isRecordingAudio ? <Square size={18} /> : <Mic size={18} />}
+              onClick={onRecordAudio}
+            />
+          ) : null}
+          {isAudioLayer && activeLayer ? (
+            <>
+              <ToolButton
+                label="Split audio at playhead"
+                data-testid="split-audio-btn"
+                icon={<Scissors size={18} />}
+                onClick={() => {
+                  const res = onCommand({
+                    type: 'audio.split',
+                    payload: { layerId: activeLayer.id, splitFrame: currentFrame }
+                  })
+                  setSplitError(res.ok ? null : res.error ?? 'Cannot split here')
+                }}
+              />
+              <Button
+                variant="secondary"
+                data-testid="mute-audio-btn"
+                onClick={() => {
+                  const nextVol = (activeLayer.mediaSettings?.volume ?? 1) > 0 ? 0 : 1
+                  onCommand({
+                    type: 'audio.volume',
+                    payload: { layerId: activeLayer.id, volume: nextVol }
+                  })
+                }}
+              >
+                <Volume2 size={16} />
+                {Math.round((activeLayer.mediaSettings?.volume ?? 1) * 100)}%
+              </Button>
+            </>
+          ) : null}
         </div>
       }
     >
       <div className="rm-timeline" data-testid="timeline-panel">
+        {splitError ? (
+          <span className="rm-field-error" role="alert">
+            {splitError}
+          </span>
+        ) : null}
         <div className="rm-timeline-toolbar">
           <div className="rm-timeline-group">
             <label className="rm-slider-label" htmlFor="rm-frame-input">

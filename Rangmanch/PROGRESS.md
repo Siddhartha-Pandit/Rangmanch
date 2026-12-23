@@ -1,9 +1,9 @@
 # Rangmanch: progress
 
 ## Current position
-- **Current step:** 14. Audio
-- **Last finished task:** 13.3 Build `TimelinePanel` (playback controls, frame/seconds input, time ruler, per-layer tracks with cel blocks, camera track, drag layer ends) and E2E test
-- **Next action:** implement Step 14 (Web Audio playback/sync, waveform display, trim/split/move/volume/fade commands, and voice recording)
+- **Current step:** 15. Export
+- **Last finished task:** 14.3 Add `MediaRecorder` voice recording (with clear microphone-denied error) and audio track controls in `TimelinePanel`
+- **Next action:** implement Step 15 (MP4 with sound, GIF, PNG sequence, single image, and SVG export with progress, cancel cleanup, and ExportDialog)
 - **Last updated:** 2026-12-23
 
 ## Steps
@@ -24,8 +24,8 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 11 | Brush sets | Done | `npm run typecheck`, `npm run build`, `npm test` (26/26), `npm run test:e2e` (1/1) |
 | 12 | Media import | Done | `npm run typecheck`, `npm run build`, `npm test` (28/28), `npm run test:e2e` (1/1) |
 | 13 | Timeline | Done | `npm run typecheck`, `npm run build`, `npm test` (29/29), `npm run test:e2e` (1/1) |
-| 14 | Audio | In progress | |
-| 15 | Export | Not started | |
+| 14 | Audio | Done | `npm run typecheck`, `npm run build`, `npm test` (30/30), `npm run test:e2e` (1/1) |
+| 15 | Export | In progress | |
 | 16 | MCP server and security | Not started | |
 | 17 | AI drawing | Not started | |
 | 18 | Smudge and wet paint | Not started | |
@@ -35,9 +35,9 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 22 | Deploy | Not started | |
 
 ## Tasks for the current step
-- [ ] 14.1 Add audio edit commands (`audio.trim`, `audio.split`, `audio.volume`, `audio.fade`) in `CommandProcessor` + unit tests
-- [ ] 14.2 Implement Web Audio playback/mixing synced to `currentFrame` and project fps + waveform peak extraction
-- [ ] 14.3 Add `MediaRecorder` voice recording (with clear microphone-denied error) and audio track controls in `TimelinePanel`
+- [ ] 15.1 Build SVG & PNG/PNG-sequence exporter (`src/main/export/exporter.ts`) with atomic temp-dir cleanup on cancel/disk-full + unit tests
+- [ ] 15.2 Add FFmpeg runner for MP4 (with audio) & GIF export, progress events, and cancel support
+- [ ] 15.3 Build `ExportDialog` (format, size, range, estimate, progress, Cancel/Export) and wire to Studio top bar
 
 ## Waiting for the user
 None.

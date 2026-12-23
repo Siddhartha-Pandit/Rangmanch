@@ -1,5 +1,6 @@
-import { useEffect, useState, type JSX } from 'react'
+import { useEffect, useRef, useState, type JSX } from 'react'
 import type { RangmanchBridge } from '../../preload/index'
+import { WebAudioMixer } from './audio/WebAudioMixer'
 import { StartScreen } from './screens/StartScreen'
 import { useProjectStore } from './store/projectStore'
 import { StudioShell } from './studio/StudioShell'
@@ -51,12 +52,18 @@ export function App(): JSX.Element {
   const isDirty = useProjectStore((s) => s.isDirty)
   const saveCurrentProject = useProjectStore((s) => s.saveCurrentProject)
   const assetDataUrls = useProjectStore((s) => s.assetDataUrls)
+  const statusError = useProjectStore((s) => s.statusError)
   const importMediaDialog = useProjectStore((s) => s.importMediaDialog)
   const importMediaPath = useProjectStore((s) => s.importMediaPath)
   const refreshRecentAndRecovery = useProjectStore((s) => s.refreshRecentAndRecovery)
   const openProjectPath = useProjectStore((s) => s.openProjectPath)
   const triggerAutosave = useProjectStore((s) => s.triggerAutosave)
   const goHome = useProjectStore((s) => s.goHome)
+
+  const mixerRef = useRef<WebAudioMixer | null>(null)
+  const recorderRef = useRef<MediaRecorder | null>(null)
+  const [isRecordingAudio, setIsRecordingAudio] = useState(false)
+  const [micError, setMicError] = useState<string | null>(null)
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
@@ -80,7 +87,14 @@ export function App(): JSX.Element {
   }, [isDirty, project, triggerAutosave])
 
   useEffect(() => {
-    if (!isPlaying || !project) return
+    if (!mixerRef.current) {
+      mixerRef.current = new WebAudioMixer()
+    }
+    if (!isPlaying || !project) {
+      mixerRef.current.stop()
+      return
+    }
+    void mixerRef.current.startPlayback(project, currentFrame, assetDataUrls)
     const intervalMs = Math.max(16, 1000 / project.fps)
     const id = window.setInterval(() => {
       const state = useProjectStore.getState()
@@ -88,6 +102,7 @@ export function App(): JSX.Element {
       if (state.currentFrame >= maxFrame) {
         if (state.loopPlayback) {
           state.setCurrentFrame(1)
+          void mixerRef.current?.startPlayback(state.project!, 1, state.assetDataUrls)
         } else {
           state.setIsPlaying(false)
         }
@@ -95,8 +110,65 @@ export function App(): JSX.Element {
         state.setCurrentFrame(state.currentFrame + 1)
       }
     }, intervalMs)
-    return () => window.clearInterval(id)
+    return () => {
+      window.clearInterval(id)
+      mixerRef.current?.stop()
+    }
   }, [isPlaying, project])
+
+  const handleRecordAudio = async (): Promise<void> => {
+    if (isRecordingAudio && recorderRef.current) {
+      recorderRef.current.stop()
+      setIsRecordingAudio(false)
+      return
+    }
+    try {
+      setMicError(null)
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const chunks: Blob[] = []
+      const recorder = new MediaRecorder(stream)
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunks.push(e.data)
+      }
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop())
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' })
+        const reader = new FileReader()
+        reader.onload = async () => {
+          const dataUrl = typeof reader.result === 'string' ? reader.result : ''
+          if (!dataUrl) return
+          const buf = await blob.arrayBuffer()
+          const hashBuf = await globalThis.crypto.subtle.digest('SHA-256', buf)
+          const id = Array.from(new Uint8Array(hashBuf))
+            .map((b) => b.toString(16).padStart(2, '0'))
+            .join('')
+          const layerId = globalThis.crypto.randomUUID()
+          dispatchCommand({
+            type: 'asset.import',
+            payload: {
+              layerId,
+              asset: {
+                id,
+                kind: 'audio',
+                originalName: `Voice ${new Date().toLocaleTimeString()}.webm`
+              }
+            }
+          })
+          useProjectStore.setState((s) => ({
+            activeLayerId: layerId,
+            assetDataUrls: { ...s.assetDataUrls, [id]: dataUrl }
+          }))
+        }
+        reader.readAsDataURL(blob)
+      }
+      recorderRef.current = recorder
+      recorder.start()
+      setIsRecordingAudio(true)
+    } catch {
+      setMicError('Microphone access denied. Allow microphone access in system settings to record.')
+      setIsRecordingAudio(false)
+    }
+  }
 
   const toggleTheme = (): void => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
 
@@ -134,6 +206,9 @@ export function App(): JSX.Element {
         onTogglePlay={() => setIsPlaying(!isPlaying)}
         onToggleLoop={() => setLoopPlayback(!loopPlayback)}
         onToggleOnionSkin={() => setOnionSkin(!onionSkin)}
+        onRecordAudio={() => void handleRecordAudio()}
+        isRecordingAudio={isRecordingAudio}
+        externalError={micError || statusError}
         onCommand={dispatchCommand}
         onChangeColor={setBrushColor}
         onSaveSwatch={saveSwatch}

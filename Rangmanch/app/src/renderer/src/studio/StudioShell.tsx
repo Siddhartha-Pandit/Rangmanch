@@ -69,6 +69,9 @@ export interface StudioShellProps {
   onTogglePlay: () => void
   onToggleLoop: () => void
   onToggleOnionSkin: () => void
+  onRecordAudio: () => void
+  isRecordingAudio: boolean
+  externalError?: string | null
   onCommand: (command: unknown) => { ok: boolean; error?: string }
   onChangeColor: (hex: string) => void
   onSaveSwatch: (hex: string) => void
@@ -126,6 +129,9 @@ export function StudioShell({
   onTogglePlay,
   onToggleLoop,
   onToggleOnionSkin,
+  onRecordAudio,
+  isRecordingAudio,
+  externalError,
   onCommand,
   onChangeColor,
   onSaveSwatch,
@@ -482,9 +488,9 @@ export function StudioShell({
               {project.name} · {project.width} × {project.height} ·{' '}
               {Object.keys(project.actions).length} strokes
             </span>
-            {statusMessage ? (
+            {statusMessage || externalError ? (
               <span className="rm-field-error" role="status">
-                {statusMessage}
+                {statusMessage || externalError}
               </span>
             ) : null}
           </div>
@@ -640,6 +646,8 @@ export function StudioShell({
             onToggleLoop={onToggleLoop}
             onToggleOnionSkin={onToggleOnionSkin}
             onSelectLayer={onSelectLayer}
+            onRecordAudio={onRecordAudio}
+            isRecordingAudio={isRecordingAudio}
             onCommand={onCommand}
           />
         </section>
