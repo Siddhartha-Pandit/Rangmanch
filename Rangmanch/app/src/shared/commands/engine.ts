@@ -937,6 +937,192 @@ export class CommandProcessor {
           }
         }
       }
+
+      case 'cel.add': {
+        const layer = current.layers[command.payload.layerId]
+        if (!layer) {
+          return { ok: false, error: `Layer "${command.payload.layerId}" not found` }
+        }
+        if (layer.type !== 'drawing') {
+          return { ok: false, error: 'Only drawing layers can have cels' }
+        }
+        if (layer.locked) {
+          return { ok: false, error: `Layer "${layer.name}" is locked` }
+        }
+
+        const celId = command.payload.celId ?? newId()
+        const { startFrame, holdFrames } = command.payload
+        const endFrame = startFrame + holdFrames - 1
+
+        for (const existing of Object.values(current.cels)) {
+          if (existing.layerId !== layer.id) continue
+          const exEnd = existing.startFrame + existing.holdFrames - 1
+          if (startFrame <= exEnd && endFrame >= existing.startFrame) {
+            return { ok: false, error: `Frame ${startFrame} overlaps an existing cel` }
+          }
+        }
+
+        const newCel: Cel = {
+          id: celId,
+          layerId: layer.id,
+          startFrame,
+          holdFrames,
+          actionIds: []
+        }
+
+        const nextDuration = Math.max(current.durationFrames, endFrame)
+        const nextLayerDuration = Math.max(layer.duration, endFrame - layer.startFrame + 1)
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            durationFrames: nextDuration,
+            layers: {
+              ...current.layers,
+              [layer.id]: { ...layer, duration: nextLayerDuration }
+            },
+            cels: { ...current.cels, [celId]: newCel },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'cel.copy': {
+        const sourceCel = current.cels[command.payload.sourceCelId]
+        if (!sourceCel) {
+          return { ok: false, error: `Source cel "${command.payload.sourceCelId}" not found` }
+        }
+        const layer = current.layers[sourceCel.layerId]
+        if (!layer || layer.locked) {
+          return { ok: false, error: 'Target layer is missing or locked' }
+        }
+
+        const newCelId = command.payload.newCelId ?? newId()
+        const startFrame = command.payload.targetStartFrame
+        const holdFrames = sourceCel.holdFrames
+        const endFrame = startFrame + holdFrames - 1
+
+        for (const existing of Object.values(current.cels)) {
+          if (existing.layerId !== sourceCel.layerId) continue
+          const exEnd = existing.startFrame + existing.holdFrames - 1
+          if (startFrame <= exEnd && endFrame >= existing.startFrame) {
+            return { ok: false, error: `Frame ${startFrame} overlaps an existing cel` }
+          }
+        }
+
+        const nextActions = { ...current.actions }
+        const nextStrokePoints = { ...current.strokePoints }
+        const copiedActionIds: string[] = []
+
+        for (const aid of sourceCel.actionIds) {
+          const act = current.actions[aid]
+          if (!act) continue
+          const newAid = newId()
+          copiedActionIds.push(newAid)
+          nextActions[newAid] = { ...act, id: newAid, transform: { ...act.transform } }
+          const pts = current.strokePoints[aid]
+          if (pts) {
+            nextStrokePoints[newAid] = pts.map((p) => ({ ...p }))
+          }
+        }
+
+        const copiedCel: Cel = {
+          id: newCelId,
+          layerId: sourceCel.layerId,
+          startFrame,
+          holdFrames,
+          actionIds: copiedActionIds
+        }
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            durationFrames: Math.max(current.durationFrames, endFrame),
+            layers: {
+              ...current.layers,
+              [layer.id]: {
+                ...layer,
+                duration: Math.max(layer.duration, endFrame - layer.startFrame + 1)
+              }
+            },
+            cels: { ...current.cels, [newCelId]: copiedCel },
+            actions: nextActions,
+            strokePoints: nextStrokePoints,
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'cel.delete': {
+        const target = current.cels[command.payload.celId]
+        if (!target) {
+          return { ok: false, error: `Cel "${command.payload.celId}" not found` }
+        }
+        const layer = current.layers[target.layerId]
+        if (!layer || layer.locked) {
+          return { ok: false, error: 'Layer is locked' }
+        }
+        const layerCels = Object.values(current.cels).filter((c) => c.layerId === target.layerId)
+        if (layerCels.length <= 1) {
+          return { ok: false, error: 'Cannot delete the last cel on a drawing layer' }
+        }
+
+        const nextCels = { ...current.cels }
+        delete nextCels[target.id]
+        const nextActions = { ...current.actions }
+        const nextStrokePoints = { ...current.strokePoints }
+        for (const aid of target.actionIds) {
+          delete nextActions[aid]
+          delete nextStrokePoints[aid]
+        }
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: nextCels,
+            actions: nextActions,
+            strokePoints: nextStrokePoints,
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'cel.hold': {
+        const target = current.cels[command.payload.celId]
+        if (!target) {
+          return { ok: false, error: `Cel "${command.payload.celId}" not found` }
+        }
+        const layer = current.layers[target.layerId]
+        if (!layer || layer.locked) {
+          return { ok: false, error: 'Layer is locked' }
+        }
+        const newHold = command.payload.holdFrames
+        const newEnd = target.startFrame + newHold - 1
+
+        for (const existing of Object.values(current.cels)) {
+          if (existing.layerId !== target.layerId || existing.id === target.id) continue
+          const exEnd = existing.startFrame + existing.holdFrames - 1
+          if (target.startFrame <= exEnd && newEnd >= existing.startFrame) {
+            return { ok: false, error: 'Hold duration overlaps the next cel' }
+          }
+        }
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            durationFrames: Math.max(current.durationFrames, newEnd),
+            cels: {
+              ...current.cels,
+              [target.id]: { ...target, holdFrames: newHold }
+            },
+            updatedAt: now
+          }
+        }
+      }
     }
   }
 }

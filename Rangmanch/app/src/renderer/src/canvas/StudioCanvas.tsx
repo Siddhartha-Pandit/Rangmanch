@@ -9,6 +9,8 @@ export interface StudioCanvasProps {
   project: Project
   assetDataUrls?: Record<string, string>
   activeLayerId: string
+  currentFrame: number
+  onionSkin: boolean
   activeTool: string
   activeBrushId: string
   selectionMode: SelectionToolMode
@@ -59,6 +61,8 @@ export function StudioCanvas({
   project,
   assetDataUrls = {},
   activeLayerId,
+  currentFrame,
+  onionSkin,
   activeTool,
   activeBrushId,
   selectionMode,
@@ -90,16 +94,55 @@ export function StudioCanvas({
   const [liveVersion, setLiveVersion] = useState(0)
 
   const activeCelId = useMemo(() => {
-    const cel = Object.values(project.cels).find((c) => c.layerId === activeLayerId)
+    const cel = Object.values(project.cels).find(
+      (c) =>
+        c.layerId === activeLayerId &&
+        currentFrame >= c.startFrame &&
+        currentFrame < c.startFrame + c.holdFrames
+    )
     return cel?.id ?? null
-  }, [project.cels, activeLayerId])
+  }, [project.cels, activeLayerId, currentFrame])
 
   const committedStrokes = useMemo<RenderStroke[]>(() => {
     const result: RenderStroke[] = []
+    const pushCelStrokes = (celId: string, opacityScale: number): void => {
+      const cel = project.cels[celId]
+      if (!cel) return
+      for (const actionId of cel.actionIds) {
+        const action = project.actions[actionId]
+        const points = project.strokePoints[actionId] ?? []
+        if (!action) continue
+        if (action.type === 'fill' && action.fill) {
+          result.push({
+            mode: 'fill',
+            color: action.color,
+            size: 1,
+            opacity: action.opacity * opacityScale,
+            points: [],
+            fill: action.fill
+          })
+          continue
+        }
+        if (action.type !== 'stroke' && action.type !== 'erase') continue
+        result.push({
+          mode: action.type,
+          brushId: action.brushId,
+          seed: action.seed,
+          color: action.color,
+          size: action.size,
+          opacity: action.opacity * opacityScale,
+          points
+        })
+      }
+    }
+
     for (let i = 0; i < project.layerOrder.length; i++) {
       const layerId = project.layerOrder[i]!
       const layer = project.layers[layerId]
       if (!layer || !layer.visible || layer.type !== 'drawing') {
+        continue
+      }
+      if (currentFrame < layer.startFrame || currentFrame >= layer.startFrame + layer.duration) {
         continue
       }
       const parentGroup = layer.parentId ? project.layers[layer.parentId] : undefined
@@ -110,43 +153,29 @@ export function StudioCanvas({
         continue
       }
       const effectiveOpacity = layer.opacity * (parentGroup ? parentGroup.opacity : 1)
-      const cel = Object.values(project.cels).find((c) => c.layerId === layerId)
-      if (!cel) {
-        continue
+      const layerCels = Object.values(project.cels)
+        .filter((c) => c.layerId === layerId)
+        .sort((a, b) => a.startFrame - b.startFrame)
+
+      const currentCel = layerCels.find(
+        (c) => currentFrame >= c.startFrame && currentFrame < c.startFrame + c.holdFrames
+      )
+
+      if (onionSkin) {
+        const prevCel = layerCels
+          .filter((c) => c.startFrame + c.holdFrames - 1 < currentFrame)
+          .pop()
+        if (prevCel) pushCelStrokes(prevCel.id, effectiveOpacity * 0.25)
+        const nextCel = layerCels.find((c) => c.startFrame > currentFrame)
+        if (nextCel) pushCelStrokes(nextCel.id, effectiveOpacity * 0.2)
       }
-      for (const actionId of cel.actionIds) {
-        const action = project.actions[actionId]
-        const points = project.strokePoints[actionId] ?? []
-        if (!action) {
-          continue
-        }
-        if (action.type === 'fill' && action.fill) {
-          result.push({
-            mode: 'fill',
-            color: action.color,
-            size: 1,
-            opacity: action.opacity * effectiveOpacity,
-            points: [],
-            fill: action.fill
-          })
-          continue
-        }
-        if (action.type !== 'stroke' && action.type !== 'erase') {
-          continue
-        }
-        result.push({
-          mode: action.type,
-          brushId: action.brushId,
-          seed: action.seed,
-          color: action.color,
-          size: action.size,
-          opacity: action.opacity * effectiveOpacity,
-          points
-        })
+
+      if (currentCel) {
+        pushCelStrokes(currentCel.id, effectiveOpacity)
       }
     }
     return result
-  }, [project])
+  }, [project, currentFrame, onionSkin])
 
   useEffect(() => {
     const canvas = canvasRef.current

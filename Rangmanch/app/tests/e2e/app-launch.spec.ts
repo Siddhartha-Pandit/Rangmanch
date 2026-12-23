@@ -111,6 +111,13 @@ test('Start screen, New project presets, and Studio shell in light and dark them
         await expect(window.getByTestId('zoom-readout')).toHaveText('125%')
         await window.getByTestId('fit-view-btn').click()
         await expect(window.getByTestId('zoom-readout')).toHaveText('100%')
+
+        // Test timeline: add frame, onion skin, and play
+        await window.getByTestId('add-frame-btn').click()
+        await expect(window.getByTestId('timeline-readout')).toContainText('/ 2 ·')
+        await window.getByTestId('onion-skin-btn').click()
+        await window.getByTestId('play-btn').click()
+        await window.getByTestId('play-btn').click()
       }
 
       await window.getByTestId('home-btn').click()

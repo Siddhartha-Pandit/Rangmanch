@@ -1,0 +1,77 @@
+.rm-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rm-space-1);
+  height: 100%;
+}
+
+.rm-timeline-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rm-space-2);
+  flex-wrap: wrap;
+}
+
+.rm-timeline-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rm-timeline-tracks {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rm-track-row {
+  display: flex;
+  align-items: center;
+  gap: var(--rm-space-1);
+  min-height: 28px;
+}
+
+.rm-track-label {
+  width: 120px;
+  flex-shrink: 0;
+  font-size: var(--rm-text-label);
+  color: var(--rm-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rm-track-frames {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.rm-frame-cell {
+  width: 24px;
+  height: 22px;
+  border-radius: 3px;
+  border: var(--rm-border-width) solid var(--rm-border);
+  background: var(--rm-bg);
+  color: var(--rm-text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.rm-frame-cell[data-has-cel='true'] {
+  background: var(--rm-surface);
+  border-color: var(--rm-muted);
+}
+
+.rm-frame-cell[data-current='true'] {
+  border: 2px solid var(--rm-primary);
+}

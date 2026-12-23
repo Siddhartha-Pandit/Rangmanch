@@ -1,0 +1,236 @@
+import {
+  Camera,
+  Copy,
+  Layers as LayersIcon,
+  Pause,
+  Play,
+  Plus,
+  Repeat,
+  Trash2
+} from 'lucide-react'
+import { type JSX } from 'react'
+import type { Project } from '../../../shared/schema'
+import { Button, Panel, ToolButton } from './ui'
+import './TimelinePanel.css'
+
+export interface TimelinePanelProps {
+  project: Project
+  activeLayerId: string
+  currentFrame: number
+  isPlaying: boolean
+  loopPlayback: boolean
+  onionSkin: boolean
+  onSelectFrame: (frame: number) => void
+  onTogglePlay: () => void
+  onToggleLoop: () => void
+  onToggleOnionSkin: () => void
+  onSelectLayer: (layerId: string) => void
+  onCommand: (command: unknown) => { ok: boolean; error?: string }
+}
+
+export function TimelinePanel({
+  project,
+  activeLayerId,
+  currentFrame,
+  isPlaying,
+  loopPlayback,
+  onionSkin,
+  onSelectFrame,
+  onTogglePlay,
+  onToggleLoop,
+  onToggleOnionSkin,
+  onSelectLayer,
+  onCommand
+}: TimelinePanelProps): JSX.Element {
+  const totalFrames = Math.max(project.durationFrames, 1)
+  const frameNumbers = Array.from({ length: totalFrames }, (_, i) => i + 1)
+
+  const activeLayerCels = Object.values(project.cels).filter((c) => c.layerId === activeLayerId)
+  const currentCel = activeLayerCels.find(
+    (c) => currentFrame >= c.startFrame && currentFrame < c.startFrame + c.holdFrames
+  )
+
+  const handleAddFrame = (): void => {
+    const nextStart = totalFrames + 1
+    onCommand({
+      type: 'cel.add',
+      payload: { layerId: activeLayerId, startFrame: nextStart, holdFrames: 1 }
+    })
+    onSelectFrame(nextStart)
+  }
+
+  const handleCopyFrame = (): void => {
+    if (!currentCel) return
+    const nextStart = totalFrames + 1
+    onCommand({
+      type: 'cel.copy',
+      payload: { sourceCelId: currentCel.id, targetStartFrame: nextStart }
+    })
+    onSelectFrame(nextStart)
+  }
+
+  const handleHoldFrame = (): void => {
+    if (!currentCel) return
+    onCommand({
+      type: 'cel.hold',
+      payload: { celId: currentCel.id, holdFrames: currentCel.holdFrames + 1 }
+    })
+  }
+
+  const handleDeleteFrame = (): void => {
+    if (!currentCel) return
+    const res = onCommand({
+      type: 'cel.delete',
+      payload: { celId: currentCel.id }
+    })
+    if (res.ok && currentFrame > 1) {
+      onSelectFrame(currentFrame - 1)
+    }
+  }
+
+  const secondsText = ((currentFrame - 1) / project.fps).toFixed(2)
+
+  return (
+    <Panel
+      title="Timeline"
+      actions={
+        <div className="rm-timeline-group" data-testid="timeline-controls">
+          <ToolButton
+            label={isPlaying ? 'Pause' : 'Play'}
+            shortcut="Space"
+            data-testid="play-btn"
+            active={isPlaying}
+            icon={isPlaying ? <Pause size={20} /> : <Play size={20} />}
+            onClick={onTogglePlay}
+          />
+          <ToolButton
+            label="Loop"
+            data-testid="loop-btn"
+            active={loopPlayback}
+            icon={<Repeat size={20} />}
+            onClick={onToggleLoop}
+          />
+          <ToolButton
+            label="Onion skin"
+            data-testid="onion-skin-btn"
+            active={onionSkin}
+            icon={<LayersIcon size={20} />}
+            onClick={onToggleOnionSkin}
+          />
+          <ToolButton
+            label="Add frame"
+            data-testid="add-frame-btn"
+            icon={<Plus size={20} />}
+            onClick={handleAddFrame}
+          />
+          <ToolButton
+            label="Copy frame"
+            disabled={!currentCel}
+            icon={<Copy size={18} />}
+            onClick={handleCopyFrame}
+          />
+          <Button
+            variant="secondary"
+            disabled={!currentCel}
+            data-testid="hold-frame-btn"
+            onClick={handleHoldFrame}
+          >
+            Hold +1
+          </Button>
+          <ToolButton
+            label="Delete frame"
+            disabled={!currentCel || activeLayerCels.length <= 1}
+            icon={<Trash2 size={18} />}
+            onClick={handleDeleteFrame}
+          />
+        </div>
+      }
+    >
+      <div className="rm-timeline" data-testid="timeline-panel">
+        <div className="rm-timeline-toolbar">
+          <div className="rm-timeline-group">
+            <label className="rm-slider-label" htmlFor="rm-frame-input">
+              Frame
+            </label>
+            <input
+              id="rm-frame-input"
+              type="number"
+              className="rm-slider-num"
+              min={1}
+              max={totalFrames}
+              value={currentFrame}
+              data-testid="current-frame-input"
+              onChange={(e) => {
+                const v = Number(e.target.value)
+                if (!Number.isNaN(v)) onSelectFrame(v)
+              }}
+            />
+            <span className="rm-empty-hint rm-tabular" data-testid="timeline-readout">
+              / {totalFrames} · {secondsText}s · {project.fps} fps
+            </span>
+          </div>
+        </div>
+
+        <div className="rm-timeline-tracks">
+          {[...project.layerOrder].reverse().map((lid) => {
+            const layer = project.layers[lid]
+            if (!layer) return null
+            const cels = Object.values(project.cels).filter((c) => c.layerId === lid)
+            return (
+              <div key={lid} className="rm-track-row">
+                <span
+                  className="rm-track-label"
+                  style={{ fontWeight: lid === activeLayerId ? 600 : 400 }}
+                  onClick={() => onSelectLayer(lid)}
+                >
+                  {layer.name}
+                </span>
+                <div className="rm-track-frames">
+                  {frameNumbers.map((f) => {
+                    const hasCel = cels.some(
+                      (c) => f >= c.startFrame && f < c.startFrame + c.holdFrames
+                    )
+                    return (
+                      <button
+                        key={f}
+                        type="button"
+                        className="rm-frame-cell"
+                        data-has-cel={hasCel ? 'true' : 'false'}
+                        data-current={f === currentFrame ? 'true' : 'false'}
+                        onClick={() => {
+                          onSelectLayer(lid)
+                          onSelectFrame(f)
+                        }}
+                      >
+                        {f}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })}
+
+          <div className="rm-track-row">
+            <span className="rm-track-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <Camera size={14} /> Camera
+            </span>
+            <div className="rm-track-frames">
+              {frameNumbers.map((f) => (
+                <button
+                  key={`cam-${f}`}
+                  type="button"
+                  className="rm-frame-cell"
+                  data-current={f === currentFrame ? 'true' : 'false'}
+                  onClick={() => onSelectFrame(f)}
+                >
+                  ·
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </Panel>
+  )
+}

@@ -220,6 +220,44 @@ export const assetImportCommandSchema = z.object({
   })
 })
 
+export const celAddCommandSchema = z.object({
+  type: z.literal('cel.add'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema.optional(),
+    layerId: uuidSchema,
+    startFrame: z.number().int().min(1),
+    holdFrames: z.number().int().min(1).default(1)
+  })
+})
+
+export const celCopyCommandSchema = z.object({
+  type: z.literal('cel.copy'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    sourceCelId: uuidSchema,
+    newCelId: uuidSchema.optional(),
+    targetStartFrame: z.number().int().min(1)
+  })
+})
+
+export const celDeleteCommandSchema = z.object({
+  type: z.literal('cel.delete'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema
+  })
+})
+
+export const celHoldCommandSchema = z.object({
+  type: z.literal('cel.hold'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    holdFrames: z.number().int().min(1)
+  })
+})
+
 export const commandSchema = z.discriminatedUnion('type', [
   addLayerCommandSchema,
   deleteLayerCommandSchema,
@@ -237,7 +275,11 @@ export const commandSchema = z.discriminatedUnion('type', [
   selectionTransformCommandSchema,
   selectionDeleteCommandSchema,
   selectionPasteCommandSchema,
-  assetImportCommandSchema
+  assetImportCommandSchema,
+  celAddCommandSchema,
+  celCopyCommandSchema,
+  celDeleteCommandSchema,
+  celHoldCommandSchema
 ])
 
 export type AppCommand = z.infer<typeof commandSchema>

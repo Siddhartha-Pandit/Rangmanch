@@ -13,10 +13,8 @@ import {
   PaintBucket,
   PanelBottomClose,
   PanelRightClose,
-  Play,
   Plus,
   Redo2,
-  Repeat,
   RotateCw,
   Save,
   Sun,
@@ -32,7 +30,8 @@ import { StudioCanvas, type SelectionToolMode } from '../canvas/StudioCanvas'
 import { BrushLibraryPanel } from '../components/BrushLibraryPanel'
 import { ColorPickerPanel } from '../components/ColorPickerPanel'
 import { LayersPanel } from '../components/LayersPanel'
-import { Button, Dialog, Panel, SliderWithInput, ToolButton } from '../components/ui'
+import { TimelinePanel } from '../components/TimelinePanel'
+import { Button, Dialog, SliderWithInput, ToolButton } from '../components/ui'
 import type { ThemeMode } from '../theme/tokens'
 import './StudioShell.css'
 
@@ -46,6 +45,10 @@ export interface StudioShellProps {
   assetDataUrls: Record<string, string>
   activeLayerId: string
   activeBrushId: string
+  currentFrame: number
+  isPlaying: boolean
+  loopPlayback: boolean
+  onionSkin: boolean
   brushColor: string
   brushSize: number
   brushOpacity: number
@@ -62,6 +65,10 @@ export interface StudioShellProps {
   onDropMediaPath: (filePath: string) => void
   onSelectLayer: (layerId: string) => void
   onSelectBrush: (brushId: string) => void
+  onSelectFrame: (frame: number) => void
+  onTogglePlay: () => void
+  onToggleLoop: () => void
+  onToggleOnionSkin: () => void
   onCommand: (command: unknown) => { ok: boolean; error?: string }
   onChangeColor: (hex: string) => void
   onSaveSwatch: (hex: string) => void
@@ -95,6 +102,10 @@ export function StudioShell({
   assetDataUrls,
   activeLayerId,
   activeBrushId,
+  currentFrame,
+  isPlaying,
+  loopPlayback,
+  onionSkin,
   brushColor,
   brushSize,
   brushOpacity,
@@ -111,6 +122,10 @@ export function StudioShell({
   onDropMediaPath,
   onSelectLayer,
   onSelectBrush,
+  onSelectFrame,
+  onTogglePlay,
+  onToggleLoop,
+  onToggleOnionSkin,
   onCommand,
   onChangeColor,
   onSaveSwatch,
@@ -182,13 +197,16 @@ export function StudioShell({
         setActiveTool('fill')
       } else if (e.key.toLowerCase() === 'l') {
         setActiveTool('selection')
+      } else if (e.key === ' ') {
+        e.preventDefault()
+        onTogglePlay()
       } else if (e.key === '0') {
         fitView()
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onUndo, onRedo, onSave])
+  }, [onUndo, onRedo, onSave, onTogglePlay])
 
   return (
     <div className="rm-studio" data-testid="studio-shell">
@@ -486,6 +504,8 @@ export function StudioShell({
               project={project}
               assetDataUrls={assetDataUrls}
               activeLayerId={activeLayerId}
+              currentFrame={currentFrame}
+              onionSkin={onionSkin}
               activeTool={activeTool}
               activeBrushId={activeBrushId}
               selectionMode={selectionMode}
@@ -608,18 +628,20 @@ export function StudioShell({
 
       {timelineOpen ? (
         <section className="rm-timeline-dock" data-testid="studio-timeline">
-          <Panel
-            title="Timeline"
-            actions={
-              <div className="rm-timeline-controls">
-                <ToolButton label="Play" shortcut="Space" icon={<Play size={20} />} />
-                <ToolButton label="Loop" icon={<Repeat size={20} />} />
-                <ToolButton label="Add frame" icon={<Plus size={20} />} />
-              </div>
-            }
-          >
-            <p className="rm-empty-hint rm-tabular">Frame 1 / 1 · {project.fps} fps</p>
-          </Panel>
+          <TimelinePanel
+            project={project}
+            activeLayerId={activeLayerId}
+            currentFrame={currentFrame}
+            isPlaying={isPlaying}
+            loopPlayback={loopPlayback}
+            onionSkin={onionSkin}
+            onSelectFrame={onSelectFrame}
+            onTogglePlay={onTogglePlay}
+            onToggleLoop={onToggleLoop}
+            onToggleOnionSkin={onToggleOnionSkin}
+            onSelectLayer={onSelectLayer}
+            onCommand={onCommand}
+          />
         </section>
       ) : null}
     </div>

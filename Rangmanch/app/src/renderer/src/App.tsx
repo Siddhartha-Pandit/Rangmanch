@@ -18,6 +18,10 @@ export function App(): JSX.Element {
   const project = useProjectStore((s) => s.project)
   const activeLayerId = useProjectStore((s) => s.activeLayerId)
   const activeBrushId = useProjectStore((s) => s.activeBrushId)
+  const currentFrame = useProjectStore((s) => s.currentFrame)
+  const isPlaying = useProjectStore((s) => s.isPlaying)
+  const loopPlayback = useProjectStore((s) => s.loopPlayback)
+  const onionSkin = useProjectStore((s) => s.onionSkin)
   const brushColor = useProjectStore((s) => s.brushColor)
   const brushSize = useProjectStore((s) => s.brushSize)
   const brushOpacity = useProjectStore((s) => s.brushOpacity)
@@ -29,6 +33,10 @@ export function App(): JSX.Element {
   const setBrushColor = useProjectStore((s) => s.setBrushColor)
   const setActiveBrushId = useProjectStore((s) => s.setActiveBrushId)
   const setActiveLayerId = useProjectStore((s) => s.setActiveLayerId)
+  const setCurrentFrame = useProjectStore((s) => s.setCurrentFrame)
+  const setIsPlaying = useProjectStore((s) => s.setIsPlaying)
+  const setLoopPlayback = useProjectStore((s) => s.setLoopPlayback)
+  const setOnionSkin = useProjectStore((s) => s.setOnionSkin)
   const saveSwatch = useProjectStore((s) => s.saveSwatch)
   const setBrushSize = useProjectStore((s) => s.setBrushSize)
   const setBrushOpacity = useProjectStore((s) => s.setBrushOpacity)
@@ -71,6 +79,25 @@ export function App(): JSX.Element {
     return () => window.clearTimeout(timer)
   }, [isDirty, project, triggerAutosave])
 
+  useEffect(() => {
+    if (!isPlaying || !project) return
+    const intervalMs = Math.max(16, 1000 / project.fps)
+    const id = window.setInterval(() => {
+      const state = useProjectStore.getState()
+      const maxFrame = state.project?.durationFrames ?? 1
+      if (state.currentFrame >= maxFrame) {
+        if (state.loopPlayback) {
+          state.setCurrentFrame(1)
+        } else {
+          state.setIsPlaying(false)
+        }
+      } else {
+        state.setCurrentFrame(state.currentFrame + 1)
+      }
+    }, intervalMs)
+    return () => window.clearInterval(id)
+  }, [isPlaying, project])
+
   const toggleTheme = (): void => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
 
   if (screen === 'studio' && project && activeLayerId) {
@@ -83,6 +110,10 @@ export function App(): JSX.Element {
         assetDataUrls={assetDataUrls}
         activeLayerId={activeLayerId}
         activeBrushId={activeBrushId}
+        currentFrame={currentFrame}
+        isPlaying={isPlaying}
+        loopPlayback={loopPlayback}
+        onionSkin={onionSkin}
         brushColor={brushColor}
         brushSize={brushSize}
         brushOpacity={brushOpacity}
@@ -99,6 +130,10 @@ export function App(): JSX.Element {
         onDropMediaPath={(p) => void importMediaPath(p)}
         onSelectLayer={setActiveLayerId}
         onSelectBrush={setActiveBrushId}
+        onSelectFrame={setCurrentFrame}
+        onTogglePlay={() => setIsPlaying(!isPlaying)}
+        onToggleLoop={() => setLoopPlayback(!loopPlayback)}
+        onToggleOnionSkin={() => setOnionSkin(!onionSkin)}
         onCommand={dispatchCommand}
         onChangeColor={setBrushColor}
         onSaveSwatch={saveSwatch}

@@ -32,6 +32,10 @@ interface ProjectStoreState {
   statusError: string | null
   activeLayerId: string | null
   activeBrushId: string
+  currentFrame: number
+  isPlaying: boolean
+  loopPlayback: boolean
+  onionSkin: boolean
   brushColor: string
   brushSize: number
   brushOpacity: number
@@ -53,6 +57,10 @@ interface ProjectStoreState {
   setBrushColor: (color: string) => void
   setActiveBrushId: (brushId: string) => void
   setActiveLayerId: (layerId: string) => void
+  setCurrentFrame: (frame: number) => void
+  setIsPlaying: (playing: boolean) => void
+  setLoopPlayback: (loop: boolean) => void
+  setOnionSkin: (enabled: boolean) => void
   setBrushSize: (size: number) => void
   setBrushOpacity: (opacity: number) => void
   setEraserSize: (size: number) => void
@@ -83,6 +91,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   statusError: null,
   activeLayerId: null,
   activeBrushId: 'pen-gel',
+  currentFrame: 1,
+  isPlaying: false,
+  loopPlayback: true,
+  onionSkin: false,
   brushColor: '#B4233C',
   brushSize: 16,
   brushOpacity: 100,
@@ -106,7 +118,9 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       isDirty: false,
       lastSavedAt: null,
       statusError: null,
-      activeLayerId: project.layerOrder[0] ?? null
+      activeLayerId: project.layerOrder[0] ?? null,
+      currentFrame: 1,
+      isPlaying: false
     })
     return project
   },
@@ -122,6 +136,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       lastSavedAt: project.updatedAt,
       statusError: null,
       activeLayerId: project.layerOrder[0] ?? null,
+      currentFrame: 1,
+      isPlaying: false,
       recentProjects: recent ?? state.recentProjects
     }))
   },
@@ -175,6 +191,18 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   setActiveBrushId: (brushId) => set({ activeBrushId: brushId }),
 
   setActiveLayerId: (layerId) => set({ activeLayerId: layerId }),
+
+  setCurrentFrame: (frame) =>
+    set((state) => {
+      const maxFrame = state.project?.durationFrames ?? 1
+      return { currentFrame: Math.max(1, Math.min(maxFrame, Math.round(frame))) }
+    }),
+
+  setIsPlaying: (playing) => set({ isPlaying: playing }),
+
+  setLoopPlayback: (loop) => set({ loopPlayback: loop }),
+
+  setOnionSkin: (enabled) => set({ onionSkin: enabled }),
 
   setBrushSize: (size) => set({ brushSize: Math.min(1000, Math.max(1, Math.round(size))) }),
 
