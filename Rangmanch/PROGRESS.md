@@ -1,9 +1,9 @@
 # Rangmanch: progress
 
 ## Current position
-- **Current step:** 11. Brush sets
-- **Last finished task:** 10.3 Build `BrushLibraryPanel` (search, group tabs, preview strokes) and wire second-click Brush toggle in `StudioShell`
-- **Next action:** implement Step 11 (add JSON brush presets for Pens, Pencils, Markers, Calligraphy, Crayons & pastels, Airbrushes, and Patterns, and test deterministic replay)
+- **Current step:** 13. Timeline
+- **Last finished task:** 12.3 Add `asset.import` command + Import button / drag-and-drop in Studio + render image/video layers on stage
+- **Next action:** implement Step 13 (cels, frames, hold, copy, delete, onion skin, layer start/duration, playback loop, and TimelinePanel UI)
 - **Last updated:** 2026-12-23
 
 ## Steps
@@ -21,9 +21,9 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 8 | Layers | Done | `npm run typecheck`, `npm run build`, `npm test` (20/20), `npm run test:e2e` (1/1) |
 | 9 | Selection and fill | Done | `npm run typecheck`, `npm run build`, `npm test` (23/23), `npm run test:e2e` (1/1) |
 | 10 | Brush engine | Done | `npm run typecheck`, `npm run build`, `npm test` (25/25), `npm run test:e2e` (1/1) |
-| 11 | Brush sets | In progress | |
-| 12 | Media import | Not started | |
-| 13 | Timeline | Not started | |
+| 11 | Brush sets | Done | `npm run typecheck`, `npm run build`, `npm test` (26/26), `npm run test:e2e` (1/1) |
+| 12 | Media import | Done | `npm run typecheck`, `npm run build`, `npm test` (28/28), `npm run test:e2e` (1/1) |
+| 13 | Timeline | In progress | |
 | 14 | Audio | Not started | |
 | 15 | Export | Not started | |
 | 16 | MCP server and security | Not started | |
@@ -35,9 +35,9 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 22 | Deploy | Not started | |
 
 ## Tasks for the current step
-- [x] 11.1 Add JSON brush settings files for Pens, Pencils, Markers, Calligraphy, Crayons & pastels, Airbrushes, and Patterns in `src/shared/brushes/presets/`
-- [ ] 11.2 Enhance `WebGLCanvas` tip shapes (stipple, bokeh, bubbles, smiley, leaf, ginkgo, flower, suns, halftone, dotted) for Pattern brushes
-- [ ] 11.3 Add unit tests verifying every listed brush loads, draws, and replays identically
+- [ ] 13.1 Add `cel.add`, `cel.copy`, `cel.delete`, and `cel.hold` commands in `CommandProcessor` (enforcing non-overlapping cels & duration >= 1) + unit tests
+- [ ] 13.2 Add `currentFrame`, playback loop (`Play`/`Pause`/`Loop` at project fps), and onion skinning (previous/next cels rendered faintly) in `StudioCanvas`
+- [ ] 13.3 Build `TimelinePanel` (playback controls, frame/seconds input, time ruler, per-layer tracks with cel blocks, camera track, drag layer ends) and E2E test
 
 ## Waiting for the user
 None.

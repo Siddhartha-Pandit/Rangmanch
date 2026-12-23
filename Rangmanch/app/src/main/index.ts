@@ -165,6 +165,75 @@ function registerIpcHandlers(storage: LocalProjectStorage): void {
     storage.clearAutosave(projectId)
     return { ok: true }
   })
+
+  const mimeForExt = (ext: string): string => {
+    switch (ext) {
+      case '.png':
+        return 'image/png'
+      case '.jpg':
+      case '.jpeg':
+        return 'image/jpeg'
+      case '.webp':
+        return 'image/webp'
+      case '.svg':
+        return 'image/svg+xml'
+      case '.mp4':
+        return 'video/mp4'
+      case '.webm':
+        return 'video/webm'
+      case '.mov':
+        return 'video/quicktime'
+      case '.mp3':
+        return 'audio/mpeg'
+      case '.wav':
+        return 'audio/wav'
+      case '.m4a':
+        return 'audio/mp4'
+      default:
+        return 'application/octet-stream'
+    }
+  }
+
+  ipcMain.handle('media:import-dialog', async () => {
+    const result = await dialog.showOpenDialog({
+      title: 'Import Media',
+      properties: ['openFile'],
+      filters: [
+        {
+          name: 'Media Files',
+          extensions: ['png', 'jpg', 'jpeg', 'webp', 'svg', 'mp4', 'webm', 'mov', 'mp3', 'wav', 'm4a']
+        }
+      ]
+    })
+    if (result.canceled || result.filePaths.length === 0) {
+      return { ok: false, canceled: true }
+    }
+    const { importMediaFromFile } = await import('./media/importer')
+    const imported = importMediaFromFile(result.filePaths[0]!)
+    if (!imported.ok) {
+      return imported
+    }
+    return {
+      ok: true,
+      asset: imported.asset,
+      dataUrl: `data:${mimeForExt(imported.ext)};base64,${Buffer.from(imported.bytes).toString('base64')}`,
+      warning: imported.warning
+    }
+  })
+
+  ipcMain.handle('media:import-path', async (_event, filePath: string) => {
+    const { importMediaFromFile } = await import('./media/importer')
+    const imported = importMediaFromFile(filePath)
+    if (!imported.ok) {
+      return imported
+    }
+    return {
+      ok: true,
+      asset: imported.asset,
+      dataUrl: `data:${mimeForExt(imported.ext)};base64,${Buffer.from(imported.bytes).toString('base64')}`,
+      warning: imported.warning
+    }
+  })
 }
 
 app.on('open-file', (event, filePath) => {

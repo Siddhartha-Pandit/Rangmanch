@@ -42,6 +42,9 @@ export function App(): JSX.Element {
   const canRedo = useProjectStore((s) => s.canRedo())
   const isDirty = useProjectStore((s) => s.isDirty)
   const saveCurrentProject = useProjectStore((s) => s.saveCurrentProject)
+  const assetDataUrls = useProjectStore((s) => s.assetDataUrls)
+  const importMediaDialog = useProjectStore((s) => s.importMediaDialog)
+  const importMediaPath = useProjectStore((s) => s.importMediaPath)
   const refreshRecentAndRecovery = useProjectStore((s) => s.refreshRecentAndRecovery)
   const openProjectPath = useProjectStore((s) => s.openProjectPath)
   const triggerAutosave = useProjectStore((s) => s.triggerAutosave)
@@ -77,6 +80,7 @@ export function App(): JSX.Element {
         onToggleTheme={toggleTheme}
         onGoHome={goHome}
         project={project}
+        assetDataUrls={assetDataUrls}
         activeLayerId={activeLayerId}
         activeBrushId={activeBrushId}
         brushColor={brushColor}
@@ -91,6 +95,8 @@ export function App(): JSX.Element {
         canRedo={canRedo}
         isDirty={isDirty}
         onSave={(forceSaveAs) => void saveCurrentProject(forceSaveAs)}
+        onImportMedia={() => void importMediaDialog()}
+        onDropMediaPath={(p) => void importMediaPath(p)}
         onSelectLayer={setActiveLayerId}
         onSelectBrush={setActiveBrushId}
         onCommand={dispatchCommand}

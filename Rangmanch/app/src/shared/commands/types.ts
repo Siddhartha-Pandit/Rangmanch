@@ -204,6 +204,22 @@ export const selectionPasteCommandSchema = z.object({
   })
 })
 
+export const assetImportCommandSchema = z.object({
+  type: z.literal('asset.import'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    layerId: uuidSchema.optional(),
+    asset: z.object({
+      id: z.string().regex(/^[0-9a-fA-F]{64}$/),
+      kind: z.enum(['image', 'video', 'audio']),
+      originalName: z.string().min(1),
+      width: z.number().int().positive().optional(),
+      height: z.number().int().positive().optional(),
+      seconds: z.number().min(0).finite().optional()
+    })
+  })
+})
+
 export const commandSchema = z.discriminatedUnion('type', [
   addLayerCommandSchema,
   deleteLayerCommandSchema,
@@ -220,7 +236,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   fillAddCommandSchema,
   selectionTransformCommandSchema,
   selectionDeleteCommandSchema,
-  selectionPasteCommandSchema
+  selectionPasteCommandSchema,
+  assetImportCommandSchema
 ])
 
 export type AppCommand = z.infer<typeof commandSchema>

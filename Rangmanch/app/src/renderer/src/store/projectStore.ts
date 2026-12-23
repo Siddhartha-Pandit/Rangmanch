@@ -42,6 +42,7 @@ interface ProjectStoreState {
   savedSwatches: string[]
   recentProjects: RecentProjectItem[]
   pendingRecovery: AutosaveMeta | null
+  assetDataUrls: Record<string, string>
   createProject: (options: CreateProjectOptions) => Project
   loadOpenedProject: (project: Project, filePath: string | null, recent?: RecentProjectItem[]) => void
   dispatchCommand: (rawCommand: unknown) => CommandResult
@@ -68,6 +69,8 @@ interface ProjectStoreState {
   restoreAutosave: (projectId: string) => Promise<void>
   discardAutosave: (projectId: string) => Promise<void>
   triggerAutosave: () => Promise<void>
+  importMediaDialog: () => Promise<void>
+  importMediaPath: (filePath: string) => Promise<void>
 }
 
 export const useProjectStore = create<ProjectStoreState>((set, get) => ({
@@ -90,6 +93,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   savedSwatches: ['#B4233C', '#1F4E9A', '#1E7A46', '#1E1E22', '#FFFFFF'],
   recentProjects: [],
   pendingRecovery: null,
+  assetDataUrls: {},
 
   createProject: (options) => {
     const project = createEmptyProject(options)
@@ -294,5 +298,49 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     const { project, filePath, lastSavedAt, isDirty } = get()
     if (!bridge || !project || !isDirty) return
     await bridge.writeAutosave(project, filePath, lastSavedAt)
+  },
+
+  importMediaDialog: async () => {
+    const bridge = getBridge()
+    if (!bridge) return
+    const res = await bridge.importMediaDialog()
+    if (res.ok) {
+      const layerId = globalThis.crypto.randomUUID()
+      const cmdRes = get().dispatchCommand({
+        type: 'asset.import',
+        payload: { layerId, asset: res.asset }
+      })
+      if (cmdRes.ok) {
+        set((state) => ({
+          activeLayerId: layerId,
+          assetDataUrls: { ...state.assetDataUrls, [res.asset.id]: res.dataUrl },
+          statusError: res.warning ?? null
+        }))
+      }
+    } else if (!res.canceled && res.error) {
+      set({ statusError: res.error })
+    }
+  },
+
+  importMediaPath: async (filePath) => {
+    const bridge = getBridge()
+    if (!bridge) return
+    const res = await bridge.importMediaPath(filePath)
+    if (res.ok) {
+      const layerId = globalThis.crypto.randomUUID()
+      const cmdRes = get().dispatchCommand({
+        type: 'asset.import',
+        payload: { layerId, asset: res.asset }
+      })
+      if (cmdRes.ok) {
+        set((state) => ({
+          activeLayerId: layerId,
+          assetDataUrls: { ...state.assetDataUrls, [res.asset.id]: res.dataUrl },
+          statusError: res.warning ?? null
+        }))
+      }
+    } else if (res.error) {
+      set({ statusError: res.error })
+    }
   }
 }))

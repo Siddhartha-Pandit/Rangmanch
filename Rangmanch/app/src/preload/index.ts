@@ -1,6 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { AutosaveMeta, RecentFileEntry } from '../main/rgm/storage'
-import type { Project } from '../shared/schema'
+import type { Asset, Project } from '../shared/schema'
+
+export type ImportMediaResponse =
+  | { ok: true; asset: Asset; dataUrl: string; warning?: string }
+  | { ok: false; canceled?: boolean; error?: string }
 
 export type SaveProjectResponse =
   | { ok: true; filePath: string; recent: RecentFileEntry[] }
@@ -34,6 +38,8 @@ export interface RangmanchBridge {
   listAutosaves: () => Promise<AutosaveMeta[]>
   restoreAutosave: (projectId: string) => Promise<RestoreAutosaveResponse>
   clearAutosave: (projectId: string) => Promise<{ ok: true }>
+  importMediaDialog: () => Promise<ImportMediaResponse>
+  importMediaPath: (filePath: string) => Promise<ImportMediaResponse>
   onOpenRgmFile: (callback: (filePath: string) => void) => () => void
 }
 
@@ -51,6 +57,8 @@ const api: RangmanchBridge = {
   listAutosaves: () => ipcRenderer.invoke('rgm:autosave-list'),
   restoreAutosave: (projectId) => ipcRenderer.invoke('rgm:autosave-restore', projectId),
   clearAutosave: (projectId) => ipcRenderer.invoke('rgm:autosave-clear', projectId),
+  importMediaDialog: () => ipcRenderer.invoke('media:import-dialog'),
+  importMediaPath: (filePath) => ipcRenderer.invoke('media:import-path', filePath),
   onOpenRgmFile: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, filePath: string): void => {
       callback(filePath)

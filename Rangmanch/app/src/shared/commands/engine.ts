@@ -890,6 +890,53 @@ export class CommandProcessor {
           }
         }
       }
+
+      case 'asset.import': {
+        const { asset } = command.payload
+        const layerId = command.payload.layerId ?? newId()
+        if (current.layers[layerId]) {
+          return { ok: false, error: `Layer "${layerId}" already exists` }
+        }
+
+        const isTimed = asset.kind === 'video' || asset.kind === 'audio'
+        const newLayer: Layer = {
+          id: layerId,
+          name: asset.originalName.slice(0, 120),
+          type: asset.kind,
+          parentId: null,
+          visible: true,
+          locked: false,
+          clipped: false,
+          opacity: 1,
+          blendMode: 'normal',
+          startFrame: 1,
+          duration: current.durationFrames,
+          transform: { ...DEFAULT_TRANSFORM },
+          assetId: asset.id,
+          rigId: null,
+          mediaSettings: isTimed
+            ? {
+                trimIn: 0,
+                trimOut: asset.seconds ?? 0,
+                speed: 1,
+                volume: 1,
+                fadeIn: 0,
+                fadeOut: 0
+              }
+            : undefined
+        }
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            layerOrder: [...current.layerOrder, layerId],
+            layers: { ...current.layers, [layerId]: newLayer },
+            assets: { ...current.assets, [asset.id]: asset },
+            updatedAt: now
+          }
+        }
+      }
     }
   }
 }

@@ -7,6 +7,7 @@ export type SelectionToolMode = 'rectangle' | 'ellipse' | 'lasso'
 
 export interface StudioCanvasProps {
   project: Project
+  assetDataUrls?: Record<string, string>
   activeLayerId: string
   activeTool: string
   activeBrushId: string
@@ -56,6 +57,7 @@ function hitTestAction(
 
 export function StudioCanvas({
   project,
+  assetDataUrls = {},
   activeLayerId,
   activeTool,
   activeBrushId,
@@ -382,19 +384,65 @@ export function StudioCanvas({
         maxHeight: '100%',
         aspectRatio: `${project.width} / ${project.height}`,
         transform: `translate(${viewPanX}px, ${viewPanY}px) scale(${viewZoom}) rotate(${viewRotationDeg}deg)`,
-        transformOrigin: 'center center'
+        transformOrigin: 'center center',
+        background: project.background ?? 'transparent'
       }}
     >
+      {project.layerOrder.map((lid) => {
+        const layer = project.layers[lid]
+        if (!layer || !layer.visible || !layer.assetId) return null
+        const url = assetDataUrls[layer.assetId]
+        if (!url) return null
+        if (layer.type === 'image') {
+          return (
+            <img
+              key={layer.id}
+              src={url}
+              alt={layer.name}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                objectFit: 'contain',
+                opacity: layer.opacity,
+                pointerEvents: 'none'
+              }}
+            />
+          )
+        }
+        if (layer.type === 'video') {
+          return (
+            <video
+              key={layer.id}
+              src={url}
+              muted
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                objectFit: 'contain',
+                opacity: layer.opacity,
+                pointerEvents: 'none'
+              }}
+            />
+          )
+        }
+        return null
+      })}
+
       <canvas
         ref={canvasRef}
         data-testid="studio-canvas"
         width={Math.min(project.width, 1920)}
         height={Math.min(project.height, 1920)}
         style={{
+          position: 'relative',
           width: '100%',
           height: '100%',
           display: 'block',
-          background: project.background ?? 'transparent',
+          background: 'transparent',
           border: '1px solid var(--rm-border)',
           borderRadius: '2px',
           touchAction: 'none',

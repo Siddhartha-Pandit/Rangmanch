@@ -43,6 +43,7 @@ export interface StudioShellProps {
   onToggleTheme: () => void
   onGoHome: () => void
   project: Project
+  assetDataUrls: Record<string, string>
   activeLayerId: string
   activeBrushId: string
   brushColor: string
@@ -57,6 +58,8 @@ export interface StudioShellProps {
   canRedo: boolean
   isDirty: boolean
   onSave: (forceSaveAs?: boolean) => void
+  onImportMedia: () => void
+  onDropMediaPath: (filePath: string) => void
   onSelectLayer: (layerId: string) => void
   onSelectBrush: (brushId: string) => void
   onCommand: (command: unknown) => { ok: boolean; error?: string }
@@ -89,6 +92,7 @@ export function StudioShell({
   onToggleTheme,
   onGoHome,
   project,
+  assetDataUrls,
   activeLayerId,
   activeBrushId,
   brushColor,
@@ -103,6 +107,8 @@ export function StudioShell({
   canRedo,
   isDirty,
   onSave,
+  onImportMedia,
+  onDropMediaPath,
   onSelectLayer,
   onSelectBrush,
   onCommand,
@@ -244,7 +250,7 @@ export function StudioShell({
             icon={<Maximize2 size={20} />}
             onClick={fitView}
           />
-          <Button variant="secondary">
+          <Button variant="secondary" data-testid="import-media-btn" onClick={onImportMedia}>
             <FolderUp size={20} />
             Import
           </Button>
@@ -465,9 +471,20 @@ export function StudioShell({
             ) : null}
           </div>
 
-          <div className="rm-canvas-stage-area">
+          <div
+            className="rm-canvas-stage-area"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault()
+              const file = e.dataTransfer.files[0] as (File & { path?: string }) | undefined
+              if (file?.path) {
+                onDropMediaPath(file.path)
+              }
+            }}
+          >
             <StudioCanvas
               project={project}
+              assetDataUrls={assetDataUrls}
               activeLayerId={activeLayerId}
               activeTool={activeTool}
               activeBrushId={activeBrushId}
