@@ -1,5 +1,6 @@
-import { FolderOpen, Moon, Plus, Settings, Sun, Trash2 } from 'lucide-react'
+import { AlertCircle, FolderOpen, Moon, Plus, Settings, Sun, Trash2 } from 'lucide-react'
 import { useState, type JSX } from 'react'
+import { RecoveryDialog } from '../components/RecoveryDialog'
 import { Button, Card, ToolButton } from '../components/ui'
 import { useProjectStore } from '../store/projectStore'
 import type { ThemeMode } from '../theme/tokens'
@@ -14,7 +15,13 @@ export interface StartScreenProps {
 export function StartScreen({ theme, onToggleTheme }: StartScreenProps): JSX.Element {
   const [newDialogOpen, setNewDialogOpen] = useState(false)
   const recentProjects = useProjectStore((s) => s.recentProjects)
+  const statusError = useProjectStore((s) => s.statusError)
+  const pendingRecovery = useProjectStore((s) => s.pendingRecovery)
+  const openProjectDialog = useProjectStore((s) => s.openProjectDialog)
+  const openProjectPath = useProjectStore((s) => s.openProjectPath)
   const removeRecentProject = useProjectStore((s) => s.removeRecentProject)
+  const restoreAutosave = useProjectStore((s) => s.restoreAutosave)
+  const discardAutosave = useProjectStore((s) => s.discardAutosave)
 
   return (
     <div className="rm-start-screen" data-testid="start-screen">
@@ -46,11 +53,22 @@ export function StartScreen({ theme, onToggleTheme }: StartScreenProps): JSX.Ele
           <Plus size={20} />
           New project
         </Button>
-        <Button variant="secondary" data-testid="open-project-btn">
+        <Button
+          variant="secondary"
+          data-testid="open-project-btn"
+          onClick={() => void openProjectDialog()}
+        >
           <FolderOpen size={20} />
           Open
         </Button>
       </div>
+
+      {statusError ? (
+        <div className="rm-field-error" role="alert">
+          <AlertCircle size={16} />
+          {statusError}
+        </div>
+      ) : null}
 
       <section className="rm-recent-section" aria-label="Recent projects">
         <h2 className="rm-section-title">Recent projects</h2>
@@ -62,7 +80,7 @@ export function StartScreen({ theme, onToggleTheme }: StartScreenProps): JSX.Ele
                 <Plus size={20} />
                 New project
               </Button>
-              <Button variant="secondary">
+              <Button variant="secondary" onClick={() => void openProjectDialog()}>
                 <FolderOpen size={20} />
                 Open
               </Button>
@@ -71,17 +89,25 @@ export function StartScreen({ theme, onToggleTheme }: StartScreenProps): JSX.Ele
         ) : (
           <div className="rm-recent-grid">
             {recentProjects.map((item) => (
-              <Card key={item.path}>
+              <Card
+                key={item.path}
+                onClick={() => {
+                  if (!item.missing) {
+                    void openProjectPath(item.path)
+                  }
+                }}
+              >
                 <strong>{item.name}</strong>
                 <span className="rm-preset-dims rm-tabular">
-                  {item.width} × {item.height} · {item.lastOpened}
+                  {item.width} × {item.height} ·{' '}
+                  {item.missing ? 'File not found' : new Date(item.lastOpened).toLocaleDateString()}
                 </span>
                 {item.missing ? (
                   <Button
                     variant="ghost"
                     onClick={(e) => {
                       e.stopPropagation()
-                      removeRecentProject(item.path)
+                      void removeRecentProject(item.path)
                     }}
                   >
                     <Trash2 size={16} />
@@ -95,6 +121,11 @@ export function StartScreen({ theme, onToggleTheme }: StartScreenProps): JSX.Ele
       </section>
 
       <NewProjectDialog open={newDialogOpen} onClose={() => setNewDialogOpen(false)} />
+      <RecoveryDialog
+        autosave={pendingRecovery}
+        onRestore={(id) => void restoreAutosave(id)}
+        onDiscard={(id) => void discardAutosave(id)}
+      />
     </div>
   )
 }

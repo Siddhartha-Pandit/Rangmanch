@@ -1,7 +1,23 @@
-import { app, BrowserWindow, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import { join } from 'path'
+import type { Project } from '../shared/schema'
+import { LocalProjectStorage, readRgmFile, writeRgmFileAtomic } from './rgm/storage'
 
 const isDev = Boolean(process.env['ELECTRON_RENDERER_URL'])
+
+let mainWindowRef: BrowserWindow | null = null
+let pendingOpenPath: string | null = null
+
+function extractRgmArg(argv: string[]): string | null {
+  for (const arg of argv) {
+    if (arg.toLowerCase().endsWith('.rgm')) {
+      return arg
+    }
+  }
+  return null
+}
+
+pendingOpenPath = extractRgmArg(process.argv.slice(1))
 
 function setupSecurityHeaders(): void {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
@@ -47,6 +63,10 @@ export function createMainWindow(): BrowserWindow {
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show()
+    if (pendingOpenPath) {
+      mainWindow.webContents.send('rgm:open-file', pendingOpenPath)
+      pendingOpenPath = null
+    }
   })
 
   mainWindow.webContents.setWindowOpenHandler(() => {
@@ -59,11 +79,107 @@ export function createMainWindow(): BrowserWindow {
     void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
   }
 
+  mainWindowRef = mainWindow
   return mainWindow
 }
 
+function registerIpcHandlers(storage: LocalProjectStorage): void {
+  const saveToPath = (
+    project: Project,
+    targetPath: string
+  ):
+    | { ok: true; filePath: string; recent: ReturnType<LocalProjectStorage['getRecent']> }
+    | { ok: false; error: string } => {
+    const res = writeRgmFileAtomic(targetPath, project, app.getVersion())
+    if (!res.ok) {
+      return res
+    }
+    const recent = storage.recordRecent(targetPath, project)
+    storage.clearAutosave(project.id)
+    return { ok: true, filePath: targetPath, recent }
+  }
+
+  ipcMain.handle(
+    'rgm:save',
+    async (_event, project: Project, filePath: string | null, forceSaveAs = false) => {
+      let targetPath = forceSaveAs ? null : filePath
+      if (!targetPath) {
+        const result = await dialog.showSaveDialog({
+          title: 'Save Rangmanch Project',
+          defaultPath: `${project.name}.rgm`,
+          filters: [{ name: 'Rangmanch Project', extensions: ['rgm'] }]
+        })
+        if (result.canceled || !result.filePath) {
+          return { ok: false, canceled: true }
+        }
+        targetPath = result.filePath.toLowerCase().endsWith('.rgm')
+          ? result.filePath
+          : `${result.filePath}.rgm`
+      }
+      return saveToPath(project, targetPath)
+    }
+  )
+
+  ipcMain.handle('rgm:open-dialog', async () => {
+    const result = await dialog.showOpenDialog({
+      title: 'Open Rangmanch Project',
+      properties: ['openFile'],
+      filters: [{ name: 'Rangmanch Project', extensions: ['rgm'] }]
+    })
+    if (result.canceled || result.filePaths.length === 0) {
+      return { ok: false, canceled: true }
+    }
+    const filePath = result.filePaths[0]!
+    const readRes = readRgmFile(filePath)
+    if (!readRes.ok) {
+      return readRes
+    }
+    const recent = storage.recordRecent(filePath, readRes.project)
+    return { ok: true, project: readRes.project, filePath, recent }
+  })
+
+  ipcMain.handle('rgm:open-path', async (_event, filePath: string) => {
+    const readRes = readRgmFile(filePath)
+    if (!readRes.ok) {
+      return readRes
+    }
+    const recent = storage.recordRecent(filePath, readRes.project)
+    return { ok: true, project: readRes.project, filePath, recent }
+  })
+
+  ipcMain.handle('rgm:recent-list', async () => storage.getRecent())
+  ipcMain.handle('rgm:recent-remove', async (_event, filePath: string) =>
+    storage.removeRecent(filePath)
+  )
+
+  ipcMain.handle(
+    'rgm:autosave-write',
+    async (_event, project: Project, filePath: string | null, savedAt: string | null) =>
+      storage.writeAutosave(project, filePath, savedAt)
+  )
+  ipcMain.handle('rgm:autosave-list', async () => storage.listAutosaves())
+  ipcMain.handle('rgm:autosave-restore', async (_event, projectId: string) =>
+    storage.restoreAutosave(projectId)
+  )
+  ipcMain.handle('rgm:autosave-clear', async (_event, projectId: string) => {
+    storage.clearAutosave(projectId)
+    return { ok: true }
+  })
+}
+
+app.on('open-file', (event, filePath) => {
+  event.preventDefault()
+  if (mainWindowRef) {
+    mainWindowRef.webContents.send('rgm:open-file', filePath)
+  } else {
+    pendingOpenPath = filePath
+  }
+})
+
 app.whenReady().then(() => {
   setupSecurityHeaders()
+  const storage = new LocalProjectStorage(app.getPath('userData'))
+  registerIpcHandlers(storage)
   createMainWindow()
 
   app.on('activate', () => {

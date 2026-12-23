@@ -1,13 +1,65 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
+import type { AutosaveMeta, RecentFileEntry } from '../main/rgm/storage'
+import type { Project } from '../shared/schema'
+
+export type SaveProjectResponse =
+  | { ok: true; filePath: string; recent: RecentFileEntry[] }
+  | { ok: false; canceled?: boolean; error?: string }
+
+export type OpenProjectResponse =
+  | { ok: true; project: Project; filePath: string; recent: RecentFileEntry[] }
+  | { ok: false; canceled?: boolean; error?: string }
+
+export type RestoreAutosaveResponse =
+  | { ok: true; project: Project; filePath: string | null }
+  | { ok: false; error: string }
 
 export interface RangmanchBridge {
   appName: string
   platform: NodeJS.Platform
+  saveProject: (
+    project: Project,
+    filePath: string | null,
+    forceSaveAs?: boolean
+  ) => Promise<SaveProjectResponse>
+  openProjectDialog: () => Promise<OpenProjectResponse>
+  openProjectPath: (filePath: string) => Promise<OpenProjectResponse>
+  getRecentProjects: () => Promise<RecentFileEntry[]>
+  removeRecentProject: (filePath: string) => Promise<RecentFileEntry[]>
+  writeAutosave: (
+    project: Project,
+    filePath: string | null,
+    savedAt: string | null
+  ) => Promise<{ ok: true } | { ok: false; error: string }>
+  listAutosaves: () => Promise<AutosaveMeta[]>
+  restoreAutosave: (projectId: string) => Promise<RestoreAutosaveResponse>
+  clearAutosave: (projectId: string) => Promise<{ ok: true }>
+  onOpenRgmFile: (callback: (filePath: string) => void) => () => void
 }
 
 const api: RangmanchBridge = {
   appName: 'Rangmanch',
-  platform: process.platform
+  platform: process.platform,
+  saveProject: (project, filePath, forceSaveAs = false) =>
+    ipcRenderer.invoke('rgm:save', project, filePath, forceSaveAs),
+  openProjectDialog: () => ipcRenderer.invoke('rgm:open-dialog'),
+  openProjectPath: (filePath) => ipcRenderer.invoke('rgm:open-path', filePath),
+  getRecentProjects: () => ipcRenderer.invoke('rgm:recent-list'),
+  removeRecentProject: (filePath) => ipcRenderer.invoke('rgm:recent-remove', filePath),
+  writeAutosave: (project, filePath, savedAt) =>
+    ipcRenderer.invoke('rgm:autosave-write', project, filePath, savedAt),
+  listAutosaves: () => ipcRenderer.invoke('rgm:autosave-list'),
+  restoreAutosave: (projectId) => ipcRenderer.invoke('rgm:autosave-restore', projectId),
+  clearAutosave: (projectId) => ipcRenderer.invoke('rgm:autosave-clear', projectId),
+  onOpenRgmFile: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, filePath: string): void => {
+      callback(filePath)
+    }
+    ipcRenderer.on('rgm:open-file', listener)
+    return () => {
+      ipcRenderer.removeListener('rgm:open-file', listener)
+    }
+  }
 }
 
 contextBridge.exposeInMainWorld('rangmanch', api)

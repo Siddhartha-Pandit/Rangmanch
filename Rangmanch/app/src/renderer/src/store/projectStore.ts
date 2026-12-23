@@ -1,4 +1,6 @@
 import { create } from 'zustand'
+import type { AutosaveMeta } from '../../../main/rgm/storage'
+import type { RangmanchBridge } from '../../../preload/index'
 import {
   CommandProcessor,
   createEmptyProject,
@@ -16,10 +18,18 @@ export interface RecentProjectItem {
   missing?: boolean
 }
 
+function getBridge(): RangmanchBridge | undefined {
+  return (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
+}
+
 interface ProjectStoreState {
   screen: 'start' | 'studio'
   project: Project | null
   processor: CommandProcessor | null
+  filePath: string | null
+  isDirty: boolean
+  lastSavedAt: string | null
+  statusError: string | null
   activeLayerId: string | null
   brushColor: string
   brushSize: number
@@ -30,7 +40,9 @@ interface ProjectStoreState {
   recentColors: string[]
   savedSwatches: string[]
   recentProjects: RecentProjectItem[]
+  pendingRecovery: AutosaveMeta | null
   createProject: (options: CreateProjectOptions) => Project
+  loadOpenedProject: (project: Project, filePath: string | null, recent?: RecentProjectItem[]) => void
   dispatchCommand: (rawCommand: unknown) => CommandResult
   undo: () => CommandResult
   redo: () => CommandResult
@@ -44,13 +56,25 @@ interface ProjectStoreState {
   setEraserMode: (mode: 'partial' | 'whole') => void
   saveSwatch: (color: string) => void
   goHome: () => void
-  removeRecentProject: (path: string) => void
+  clearStatusError: () => void
+  refreshRecentAndRecovery: () => Promise<void>
+  saveCurrentProject: (forceSaveAs?: boolean) => Promise<{ ok: boolean; error?: string }>
+  openProjectDialog: () => Promise<void>
+  openProjectPath: (path: string) => Promise<void>
+  removeRecentProject: (path: string) => Promise<void>
+  restoreAutosave: (projectId: string) => Promise<void>
+  discardAutosave: (projectId: string) => Promise<void>
+  triggerAutosave: () => Promise<void>
 }
 
 export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   screen: 'start',
   project: null,
   processor: null,
+  filePath: null,
+  isDirty: false,
+  lastSavedAt: null,
+  statusError: null,
   activeLayerId: null,
   brushColor: '#B4233C',
   brushSize: 16,
@@ -61,6 +85,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   recentColors: ['#B4233C', '#1F4E9A', '#1E1E22'],
   savedSwatches: ['#B4233C', '#1F4E9A', '#1E7A46', '#1E1E22', '#FFFFFF'],
   recentProjects: [],
+  pendingRecovery: null,
 
   createProject: (options) => {
     const project = createEmptyProject(options)
@@ -69,9 +94,28 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       screen: 'studio',
       project,
       processor,
+      filePath: null,
+      isDirty: false,
+      lastSavedAt: null,
+      statusError: null,
       activeLayerId: project.layerOrder[0] ?? null
     })
     return project
+  },
+
+  loadOpenedProject: (project, filePath, recent) => {
+    const processor = new CommandProcessor(project)
+    set((state) => ({
+      screen: 'studio',
+      project,
+      processor,
+      filePath,
+      isDirty: false,
+      lastSavedAt: project.updatedAt,
+      statusError: null,
+      activeLayerId: project.layerOrder[0] ?? null,
+      recentProjects: recent ?? state.recentProjects
+    }))
   },
 
   dispatchCommand: (rawCommand) => {
@@ -81,7 +125,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     }
     const result = processor.execute(rawCommand)
     if (result.ok) {
-      set({ project: result.project })
+      set({ project: result.project, isDirty: true, statusError: null })
     }
     return result
   },
@@ -93,7 +137,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     }
     const result = processor.undo()
     if (result.ok) {
-      set({ project: result.project })
+      set({ project: result.project, isDirty: true })
     }
     return result
   },
@@ -105,7 +149,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     }
     const result = processor.redo()
     if (result.ok) {
-      set({ project: result.project })
+      set({ project: result.project, isDirty: true })
     }
     return result
   },
@@ -140,12 +184,107 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     })),
 
   goHome: () => {
-    set({ screen: 'start' })
+    set({ screen: 'start', statusError: null })
   },
 
-  removeRecentProject: (path) => {
+  clearStatusError: () => set({ statusError: null }),
+
+  refreshRecentAndRecovery: async () => {
+    const bridge = getBridge()
+    if (!bridge) return
+    const [recent, autosaves] = await Promise.all([
+      bridge.getRecentProjects(),
+      bridge.listAutosaves()
+    ])
+    set({
+      recentProjects: recent,
+      pendingRecovery: autosaves[0] ?? null
+    })
+  },
+
+  saveCurrentProject: async (forceSaveAs = false) => {
+    const bridge = getBridge()
+    const { project, filePath } = get()
+    if (!bridge || !project) {
+      return { ok: false, error: 'Nothing to save' }
+    }
+    const res = await bridge.saveProject(project, filePath, forceSaveAs)
+    if (res.ok) {
+      set({
+        filePath: res.filePath,
+        isDirty: false,
+        lastSavedAt: new Date().toISOString(),
+        recentProjects: res.recent,
+        statusError: null
+      })
+      return { ok: true }
+    }
+    if (!res.canceled && res.error) {
+      set({ statusError: res.error })
+    }
+    return { ok: false, error: res.error }
+  },
+
+  openProjectDialog: async () => {
+    const bridge = getBridge()
+    if (!bridge) return
+    const res = await bridge.openProjectDialog()
+    if (res.ok) {
+      get().loadOpenedProject(res.project, res.filePath, res.recent)
+    } else if (!res.canceled && res.error) {
+      set({ statusError: res.error })
+    }
+  },
+
+  openProjectPath: async (path) => {
+    const bridge = getBridge()
+    if (!bridge) return
+    const res = await bridge.openProjectPath(path)
+    if (res.ok) {
+      get().loadOpenedProject(res.project, res.filePath, res.recent)
+    } else if (res.error) {
+      set({ statusError: res.error })
+      const recent = await bridge.getRecentProjects()
+      set({ recentProjects: recent })
+    }
+  },
+
+  removeRecentProject: async (path) => {
+    const bridge = getBridge()
+    if (bridge) {
+      const recent = await bridge.removeRecentProject(path)
+      set({ recentProjects: recent })
+      return
+    }
     set((state) => ({
       recentProjects: state.recentProjects.filter((item) => item.path !== path)
     }))
+  },
+
+  restoreAutosave: async (projectId) => {
+    const bridge = getBridge()
+    if (!bridge) return
+    const res = await bridge.restoreAutosave(projectId)
+    if (res.ok) {
+      get().loadOpenedProject(res.project, res.filePath)
+      set({ isDirty: true, pendingRecovery: null })
+    } else {
+      set({ statusError: res.error, pendingRecovery: null })
+    }
+  },
+
+  discardAutosave: async (projectId) => {
+    const bridge = getBridge()
+    if (!bridge) return
+    await bridge.clearAutosave(projectId)
+    const autosaves = await bridge.listAutosaves()
+    set({ pendingRecovery: autosaves[0] ?? null })
+  },
+
+  triggerAutosave: async () => {
+    const bridge = getBridge()
+    const { project, filePath, lastSavedAt, isDirty } = get()
+    if (!bridge || !project || !isDirty) return
+    await bridge.writeAutosave(project, filePath, lastSavedAt)
   }
 }))

@@ -48,6 +48,8 @@ export interface StudioShellProps {
   savedSwatches: string[]
   canUndo: boolean
   canRedo: boolean
+  isDirty: boolean
+  onSave: (forceSaveAs?: boolean) => void
   onChangeColor: (hex: string) => void
   onSaveSwatch: (hex: string) => void
   onChangeBrushSize: (size: number) => void
@@ -88,6 +90,8 @@ export function StudioShell({
   savedSwatches,
   canUndo,
   canRedo,
+  isDirty,
+  onSave,
   onChangeColor,
   onSaveSwatch,
   onChangeBrushSize,
@@ -118,7 +122,10 @@ export function StudioShell({
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
         return
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        onSave(e.shiftKey)
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault()
         if (e.shiftKey) onRedo()
         else onUndo()
@@ -133,15 +140,21 @@ export function StudioShell({
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onUndo, onRedo])
+  }, [onUndo, onRedo, onSave])
 
   return (
     <div className="rm-studio" data-testid="studio-shell">
       <header className="rm-topbar" data-testid="studio-topbar">
         <div className="rm-topbar-group">
-          <span className="rm-brand">Rangmanch</span>
+          <span className="rm-brand">Rangmanch{isDirty ? ' *' : ''}</span>
           <ToolButton label="Home" data-testid="home-btn" icon={<Home size={20} />} onClick={onGoHome} />
-          <ToolButton label="Save" shortcut="Ctrl+S" icon={<Save size={20} />} />
+          <ToolButton
+            label="Save"
+            shortcut="Ctrl+S"
+            data-testid="save-btn"
+            icon={<Save size={20} />}
+            onClick={() => onSave(false)}
+          />
           <ToolButton
             label="Undo"
             shortcut="Ctrl+Z"

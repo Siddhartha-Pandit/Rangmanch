@@ -1,4 +1,5 @@
 import { useEffect, useState, type JSX } from 'react'
+import type { RangmanchBridge } from '../../preload/index'
 import { StartScreen } from './screens/StartScreen'
 import { useProjectStore } from './store/projectStore'
 import { StudioShell } from './studio/StudioShell'
@@ -36,11 +37,33 @@ export function App(): JSX.Element {
   const redo = useProjectStore((s) => s.redo)
   const canUndo = useProjectStore((s) => s.canUndo())
   const canRedo = useProjectStore((s) => s.canRedo())
+  const isDirty = useProjectStore((s) => s.isDirty)
+  const saveCurrentProject = useProjectStore((s) => s.saveCurrentProject)
+  const refreshRecentAndRecovery = useProjectStore((s) => s.refreshRecentAndRecovery)
+  const openProjectPath = useProjectStore((s) => s.openProjectPath)
+  const triggerAutosave = useProjectStore((s) => s.triggerAutosave)
   const goHome = useProjectStore((s) => s.goHome)
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
   }, [theme])
+
+  useEffect(() => {
+    void refreshRecentAndRecovery()
+    const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
+    if (!bridge?.onOpenRgmFile) return
+    return bridge.onOpenRgmFile((filePath) => {
+      void openProjectPath(filePath)
+    })
+  }, [refreshRecentAndRecovery, openProjectPath])
+
+  useEffect(() => {
+    if (!isDirty) return
+    const timer = window.setTimeout(() => {
+      void triggerAutosave()
+    }, 2000)
+    return () => window.clearTimeout(timer)
+  }, [isDirty, project, triggerAutosave])
 
   const toggleTheme = (): void => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
 
@@ -62,6 +85,8 @@ export function App(): JSX.Element {
         savedSwatches={savedSwatches}
         canUndo={canUndo}
         canRedo={canRedo}
+        isDirty={isDirty}
+        onSave={(forceSaveAs) => void saveCurrentProject(forceSaveAs)}
         onChangeColor={setBrushColor}
         onSaveSwatch={saveSwatch}
         onChangeBrushSize={setBrushSize}
