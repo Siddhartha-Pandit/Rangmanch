@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { ExportFormat } from '../main/export/exporter'
 import type { McpActionLogEntry } from '../main/mcp/server'
 import type { AutosaveMeta, RecentFileEntry } from '../main/rgm/storage'
+import type { AppSettings } from '../main/settings'
 import type { Asset, Project } from '../shared/schema'
 
 export type ImportMediaResponse =
@@ -65,6 +66,8 @@ export interface RangmanchBridge {
   stopMcpAi: () => Promise<{ ok: true }>
   resumeMcpAi: () => Promise<{ ok: true }>
   disconnectMcp: () => Promise<{ ok: true }>
+  getSettings: () => Promise<AppSettings>
+  saveSettings: (partial: Partial<AppSettings>) => Promise<AppSettings>
   onMcpApprovalRequest: (callback: (clientInfo: string) => void) => () => void
   onMcpToolCall: (
     callback: (req: { reqId: string; name: string; args: Record<string, unknown> }) => void
@@ -107,6 +110,8 @@ const api: RangmanchBridge = {
   stopMcpAi: () => ipcRenderer.invoke('mcp:stop-ai'),
   resumeMcpAi: () => ipcRenderer.invoke('mcp:resume-ai'),
   disconnectMcp: () => ipcRenderer.invoke('mcp:disconnect'),
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  saveSettings: (partial) => ipcRenderer.invoke('settings:save', partial),
   onMcpApprovalRequest: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, clientInfo: string): void => {
       callback(clientInfo)

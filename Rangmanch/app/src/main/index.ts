@@ -5,6 +5,7 @@ import { ProjectExporter, type ExportFormat } from './export/exporter'
 import { RangmanchMcpServer } from './mcp/server'
 import { McpTokenStore } from './mcp/tokens'
 import { LocalProjectStorage, readRgmFile, writeRgmFileAtomic } from './rgm/storage'
+import { LocalSettingsStore, type AppSettings } from './settings'
 
 const isDev = Boolean(process.env['ELECTRON_RENDERER_URL'])
 
@@ -374,6 +375,12 @@ function registerIpcHandlers(storage: LocalProjectStorage): void {
     await mcpServer.stop()
     return { ok: true }
   })
+
+  const settingsStore = new LocalSettingsStore(app.getPath('userData'))
+  ipcMain.handle('settings:get', async () => settingsStore.load())
+  ipcMain.handle('settings:save', async (_event, partial: Partial<AppSettings>) =>
+    settingsStore.save(partial)
+  )
 }
 
 app.on('open-file', (event, filePath) => {

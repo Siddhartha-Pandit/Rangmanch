@@ -20,6 +20,10 @@ export function SettingsDialog({
   const [aiEnabled, setAiEnabled] = useState(false)
   const [address, setAddress] = useState<string | null>(null)
   const [token, setToken] = useState('')
+  const [brushKey, setBrushKey] = useState('b')
+  const [eraserKey, setEraserKey] = useState('e')
+  const [fillKey, setFillKey] = useState('g')
+  const [selectionKey, setSelectionKey] = useState('l')
 
   useEffect(() => {
     if (!open) return
@@ -29,6 +33,12 @@ export function SettingsDialog({
       setAiEnabled(st.running)
       setAddress(st.address)
       setToken(st.token)
+    })
+    void bridge.getSettings?.().then((s) => {
+      setBrushKey(s.shortcuts.brush)
+      setEraserKey(s.shortcuts.eraser)
+      setFillKey(s.shortcuts.fill)
+      setSelectionKey(s.shortcuts.selection)
     })
   }, [open])
 
@@ -107,6 +117,56 @@ export function SettingsDialog({
 
         <Input label="Server address" readOnly value={address ?? 'Off (127.0.0.1)'} />
         <Input label="Local access token" readOnly value={token} />
+
+        <div className="rm-field">
+          <span className="rm-field-label">Keyboard shortcuts</span>
+          <div className="rm-color-grid-3" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+            <Input
+              label="Brush"
+              maxLength={1}
+              value={brushKey}
+              onChange={(e) => {
+                const v = e.target.value.toLowerCase()
+                setBrushKey(v)
+                const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
+                if (v) void bridge?.saveSettings?.({ shortcuts: { brush: v, eraser: eraserKey, fill: fillKey, selection: selectionKey, fitView: '0', play: ' ' } })
+              }}
+            />
+            <Input
+              label="Eraser"
+              maxLength={1}
+              value={eraserKey}
+              onChange={(e) => {
+                const v = e.target.value.toLowerCase()
+                setEraserKey(v)
+                const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
+                if (v) void bridge?.saveSettings?.({ shortcuts: { brush: brushKey, eraser: v, fill: fillKey, selection: selectionKey, fitView: '0', play: ' ' } })
+              }}
+            />
+            <Input
+              label="Fill"
+              maxLength={1}
+              value={fillKey}
+              onChange={(e) => {
+                const v = e.target.value.toLowerCase()
+                setFillKey(v)
+                const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
+                if (v) void bridge?.saveSettings?.({ shortcuts: { brush: brushKey, eraser: eraserKey, fill: v, selection: selectionKey, fitView: '0', play: ' ' } })
+              }}
+            />
+            <Input
+              label="Select"
+              maxLength={1}
+              value={selectionKey}
+              onChange={(e) => {
+                const v = e.target.value.toLowerCase()
+                setSelectionKey(v)
+                const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
+                if (v) void bridge?.saveSettings?.({ shortcuts: { brush: brushKey, eraser: eraserKey, fill: fillKey, selection: v, fitView: '0', play: ' ' } })
+              }}
+            />
+          </div>
+        </div>
       </div>
     </Dialog>
   )

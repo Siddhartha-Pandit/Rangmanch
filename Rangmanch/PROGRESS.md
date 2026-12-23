@@ -1,9 +1,9 @@
 # Rangmanch: progress
 
 ## Current position
-- **Current step:** 21. Settings, testing and fixes
-- **Last finished task:** 20.3 Build Manch rig mode UI (blue bones, round joints, weight colors, Bone tree panel, Done button) + unit & E2E tests
-- **Next action:** implement Step 21 (`settings.json` persistence, customizable keyboard shortcuts, TRD performance benchmark test, and security audit)
+- **Current step:** 22. Deploy
+- **Last finished task:** 21.3 Audit all error/empty states and run full `typecheck`, `build`, `vitest`, and `playwright` verification
+- **Next action:** configure `electron-builder` (`electron-builder.yml`) with `.rgm` file association for Windows, macOS, and Linux + GitHub Releases workflow
 - **Last updated:** 2026-12-23
 
 ## Steps
@@ -31,13 +31,13 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 18 | Smudge and wet paint | Done | `npm run typecheck`, `npm run build`, `npm test` (36/36), `npm run test:e2e` (1/1) |
 | 19 | Keyframes and camera | Done | `npm run typecheck`, `npm run build`, `npm test` (37/37), `npm run test:e2e` (1/1) |
 | 20 | Bones | Done | `npm run typecheck`, `npm run build`, `npm test` (39/39), `npm run test:e2e` (1/1) |
-| 21 | Settings, testing and fixes | In progress | |
-| 22 | Deploy | Not started | |
+| 21 | Settings, testing and fixes | Done | `npm run typecheck`, `npm run build`, `npm test` (41/41), `npm run test:e2e` (1/1) |
+| 22 | Deploy | In progress | |
 
 ## Tasks for the current step
-- [ ] 21.1 Add `settings.json` local persistence (`src/main/settings.ts`) for theme, customizable shortcuts, last tool settings, and AI toggle + editable Shortcuts UI in `SettingsDialog`
-- [ ] 21.2 Add TRD performance & security benchmark tests (`tests/unit/performance-and-security.test.ts`): 100-frame open < 3s, 100+ undo steps, SVG XSS stripping, zip-slip & checksum verification
-- [ ] 21.3 Audit all error/empty states and run full `typecheck`, `build`, `vitest`, and `playwright` verification
+- [ ] 22.1 Add `electron-builder.yml` (Windows NSIS, macOS DMG, Linux AppImage, `.rgm` file association) and `package.json` dist scripts
+- [ ] 22.2 Add `.github/workflows/release.yml` for GitHub Releases across Windows, macOS, and Linux
+- [ ] 22.3 Verify local Windows build packaging and record macOS/Linux/signing checks in Waiting for the user
 
 ## Waiting for the user
 None.
