@@ -1,9 +1,9 @@
 # Rangmanch: progress
 
 ## Current position
-- **Current step:** 17. AI drawing
-- **Last finished task:** 16.3 Add `SettingsDialog` (theme, shortcuts, AI connection toggle/address/token/New token) and `AIActivityPanel` (Allow/Deny approval modal, Pause/Stop/Undo/Disconnect) + unit tests
-- **Next action:** implement Step 17 (canvas image feedback tool `canvas.snapshot`, progressive human-like AI stroke playback on its own AI layer, "AI is drawing" badge, and instant Pause/Stop/Undo)
+- **Current step:** 18. Smudge and wet paint
+- **Last finished task:** 17.3 Show visible "AI is drawing" badge on the canvas stage and add unit tests for progressive AI drawing & stop/undo
+- **Next action:** implement Step 18 (smudge tool, watercolor & oil brush presets, wet paint mixing, and MCP smudge command)
 - **Last updated:** 2026-12-23
 
 ## Steps
@@ -27,17 +27,17 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 14 | Audio | Done | `npm run typecheck`, `npm run build`, `npm test` (30/30), `npm run test:e2e` (1/1) |
 | 15 | Export | Done | `npm run typecheck`, `npm run build`, `npm test` (31/31), `npm run test:e2e` (1/1) |
 | 16 | MCP server and security | Done | `npm run typecheck`, `npm run build`, `npm test` (32/32), `npm run test:e2e` (1/1) |
-| 17 | AI drawing | In progress | |
-| 18 | Smudge and wet paint | Not started | |
+| 17 | AI drawing | Done | `npm run typecheck`, `npm run build`, `npm test` (34/34), `npm run test:e2e` (1/1) |
+| 18 | Smudge and wet paint | In progress | |
 | 19 | Keyframes and camera | Not started | |
 | 20 | Bones | Not started | |
 | 21 | Settings, testing and fixes | Not started | |
 | 22 | Deploy | Not started | |
 
 ## Tasks for the current step
-- [ ] 17.1 Add `canvas.snapshot` MCP tool returning a PNG data URL of the current canvas so AI can inspect its work
-- [ ] 17.2 Add progressive human-like stroke streaming on a dedicated AI layer by default (`AI Layer`) with immediate Pause/Stop/Undo
-- [ ] 17.3 Show visible "AI is drawing" badge on the canvas stage and add unit tests for progressive AI drawing & stop/undo
+- [ ] 18.1 Add JSON brush presets for Watercolor (8 brushes) and Oil (7 brushes) in `src/shared/brushes/presets/`
+- [ ] 18.2 Add `stroke.smudge` command in `CommandProcessor` + wet paint / smudge color mixing in `WebGLCanvas` & `StudioCanvas`
+- [ ] 18.3 Add unit tests verifying smudge & wet paint mix colors and replay identically after `.rgm` reopening
 
 ## Waiting for the user
 None.

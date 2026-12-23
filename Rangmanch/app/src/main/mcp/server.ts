@@ -90,6 +90,27 @@ const MCP_TOOLS: McpToolDefinition[] = [
     name: 'command.redo',
     description: 'Redo the last undone command',
     inputSchema: { type: 'object', properties: {} }
+  },
+  {
+    name: 'canvas.snapshot',
+    description: 'Capture a PNG image of the current canvas so AI can inspect its drawing',
+    inputSchema: { type: 'object', properties: {} }
+  },
+  {
+    name: 'ai.draw',
+    description:
+      'Draw a stroke progressively on the dedicated AI Layer with human-like timing; can be paused or stopped at any moment',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        brushId: { type: 'string' },
+        color: { type: 'string' },
+        size: { type: 'number' },
+        opacity: { type: 'number' },
+        points: { type: 'array' }
+      },
+      required: ['points']
+    }
   }
 ]
 

@@ -78,6 +78,13 @@ export interface StudioShellProps {
   externalError?: string | null
   aiConnected?: boolean
   aiPaused?: boolean
+  aiIsDrawing?: boolean
+  aiDrawingStroke?: {
+    color: string
+    size: number
+    opacity: number
+    points: StrokePoint[]
+  } | null
   aiLogs?: McpActionLogEntry[]
   onToggleAiPause?: () => void
   onStopAi?: () => void
@@ -144,6 +151,8 @@ export function StudioShell({
   externalError,
   aiConnected = false,
   aiPaused = false,
+  aiIsDrawing = false,
+  aiDrawingStroke = null,
   aiLogs = [],
   onToggleAiPause,
   onStopAi,
@@ -549,6 +558,8 @@ export function StudioShell({
               viewPanX={viewPanX}
               viewPanY={viewPanY}
               viewRotationDeg={viewRotationDeg}
+              aiDrawingStroke={aiDrawingStroke}
+              aiIsDrawing={aiIsDrawing}
               onChangeSelectionShape={setSelectionShape}
               onCommitStroke={(celId, points) =>
                 onCommitStroke(celId, brushSize, brushOpacity, points)

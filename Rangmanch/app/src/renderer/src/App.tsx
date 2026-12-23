@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import type { McpActionLogEntry } from '../../main/mcp/server'
 import type { RangmanchBridge } from '../../preload/index'
+import { runProgressiveAiStroke } from '../../shared/aiDrawing'
+import type { StrokePoint } from '../../shared/schema'
 import { WebAudioMixer } from './audio/WebAudioMixer'
 import { Button, Dialog } from './components/ui'
 import { StartScreen } from './screens/StartScreen'
@@ -68,6 +70,15 @@ export function App(): JSX.Element {
   const [micError, setMicError] = useState<string | null>(null)
   const [pendingAiApproval, setPendingAiApproval] = useState<string | null>(null)
   const [aiPaused, setAiPaused] = useState(false)
+  const [aiIsDrawing, setAiIsDrawing] = useState(false)
+  const [aiDrawingStroke, setAiDrawingStroke] = useState<{
+    color: string
+    size: number
+    opacity: number
+    points: StrokePoint[]
+  } | null>(null)
+  const aiPausedRef = useRef(false)
+  const aiStoppedRef = useRef(false)
   const [aiLogs, setAiLogs] = useState<McpActionLogEntry[]>([])
 
   useEffect(() => {
@@ -133,6 +144,49 @@ export function App(): JSX.Element {
             if (name === 'command.execute') {
               const res = store.dispatchCommand({ ...args, source: 'ai' })
               await bridge.sendMcpToolResult(reqId, res.ok ? { ok: true } : { ok: false, error: res.error })
+              return
+            }
+            if (name === 'canvas.snapshot') {
+              const canvas = document.querySelector('[data-testid="studio-canvas"]') as HTMLCanvasElement | null
+              const dataUrl = canvas ? canvas.toDataURL('image/png') : ''
+              await bridge.sendMcpToolResult(reqId, { ok: true, data: { dataUrl } })
+              return
+            }
+            if (name === 'ai.draw') {
+              if (!store.processor) {
+                await bridge.sendMcpToolResult(reqId, { ok: false, error: 'No active project' })
+                return
+              }
+              aiStoppedRef.current = false
+              setAiIsDrawing(true)
+              const pts = Array.isArray(args['points']) ? (args['points'] as StrokePoint[]) : []
+              const res = await runProgressiveAiStroke(
+                store.processor,
+                {
+                  brushId: typeof args['brushId'] === 'string' ? args['brushId'] : undefined,
+                  color: typeof args['color'] === 'string' ? args['color'] : undefined,
+                  size: typeof args['size'] === 'number' ? args['size'] : undefined,
+                  opacity: typeof args['opacity'] === 'number' ? args['opacity'] : undefined,
+                  points: pts
+                },
+                {
+                  isPaused: () => aiPausedRef.current,
+                  isStopped: () => aiStoppedRef.current,
+                  onProgressPoints: (partial, color, size, opacity) => {
+                    setAiDrawingStroke(
+                      partial.length > 0 ? { color, size, opacity, points: partial } : null
+                    )
+                  }
+                }
+              )
+              setAiIsDrawing(false)
+              setAiDrawingStroke(null)
+              if (res.ok) {
+                useProjectStore.setState({ project: store.processor.getProject(), isDirty: true })
+                await bridge.sendMcpToolResult(reqId, { ok: true, data: { actionId: res.actionId } })
+              } else {
+                await bridge.sendMcpToolResult(reqId, { ok: false, error: res.error })
+              }
               return
             }
             await bridge.sendMcpToolResult(reqId, { ok: false, error: `Unknown tool: ${name}` })
@@ -322,15 +376,21 @@ export function App(): JSX.Element {
           externalError={micError || statusError}
           aiConnected={true}
           aiPaused={aiPaused}
+          aiIsDrawing={aiIsDrawing}
+          aiDrawingStroke={aiDrawingStroke}
           aiLogs={aiLogs}
           onToggleAiPause={() => {
             const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
             const next = !aiPaused
+            aiPausedRef.current = next
             setAiPaused(next)
             void bridge?.setMcpPaused(next)
           }}
           onStopAi={() => {
             const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
+            aiStoppedRef.current = true
+            setAiIsDrawing(false)
+            setAiDrawingStroke(null)
             void bridge?.stopMcpAi()
           }}
           onDisconnectAi={() => {

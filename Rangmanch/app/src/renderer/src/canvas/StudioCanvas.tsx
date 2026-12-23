@@ -24,6 +24,13 @@ export interface StudioCanvasProps {
   viewPanX: number
   viewPanY: number
   viewRotationDeg: number
+  aiDrawingStroke?: {
+    color: string
+    size: number
+    opacity: number
+    points: StrokePoint[]
+  } | null
+  aiIsDrawing?: boolean
   onChangeSelectionShape: (shape: SelectionShape | null) => void
   onCommitStroke: (celId: string, points: StrokePoint[]) => { ok: boolean; error?: string }
   onCommitErase: (celId: string, points: StrokePoint[]) => { ok: boolean; error?: string }
@@ -76,6 +83,8 @@ export function StudioCanvas({
   viewPanX,
   viewPanY,
   viewRotationDeg,
+  aiDrawingStroke = null,
+  aiIsDrawing = false,
   onChangeSelectionShape,
   onCommitStroke,
   onCommitErase,
@@ -195,21 +204,27 @@ export function StudioCanvas({
     if (!renderer) {
       return
     }
-    const allStrokes: RenderStroke[] =
-      activePointsRef.current.length > 0
-        ? [
-            ...committedStrokes,
-            {
-              mode: activeTool === 'eraser' ? 'erase' : 'stroke',
-              brushId: activeBrushId,
-              seed: 1,
-              color: brushColor,
-              size: toolSize,
-              opacity: toolOpacity / 100,
-              points: activePointsRef.current
-            }
-          ]
-        : committedStrokes
+    const allStrokes: RenderStroke[] = [...committedStrokes]
+    if (aiDrawingStroke && aiDrawingStroke.points.length > 0) {
+      allStrokes.push({
+        mode: 'stroke',
+        color: aiDrawingStroke.color,
+        size: aiDrawingStroke.size,
+        opacity: aiDrawingStroke.opacity,
+        points: aiDrawingStroke.points
+      })
+    }
+    if (activePointsRef.current.length > 0) {
+      allStrokes.push({
+        mode: activeTool === 'eraser' ? 'erase' : 'stroke',
+        brushId: activeBrushId,
+        seed: 1,
+        color: brushColor,
+        size: toolSize,
+        opacity: toolOpacity / 100,
+        points: activePointsRef.current
+      })
+    }
 
     renderer.render(project.width, project.height, project.background, allStrokes)
   }, [
@@ -217,6 +232,7 @@ export function StudioCanvas({
     project.height,
     project.background,
     committedStrokes,
+    aiDrawingStroke,
     activeTool,
     activeBrushId,
     brushColor,
@@ -531,6 +547,26 @@ export function StudioCanvas({
             />
           ) : null}
         </svg>
+      ) : null}
+
+      {aiIsDrawing ? (
+        <div
+          data-testid="ai-drawing-badge"
+          style={{
+            position: 'absolute',
+            top: '12px',
+            left: '12px',
+            padding: '4px 10px',
+            borderRadius: '8px',
+            background: 'var(--rm-primary)',
+            color: 'var(--rm-on-primary)',
+            fontSize: '12px',
+            fontWeight: 600,
+            pointerEvents: 'none'
+          }}
+        >
+          AI is drawing...
+        </div>
       ) : null}
     </div>
   )
