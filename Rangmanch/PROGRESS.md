@@ -1,9 +1,9 @@
 # Rangmanch: progress
 
 ## Current position
-- **Current step:** 19. Keyframes and camera
-- **Last finished task:** 18.3 Add unit tests verifying smudge & wet paint mix colors and replay identically after `.rgm` reopening
-- **Next action:** implement Step 19 (keyframe.set, keyframe.delete, easing curves linear/easeIn/easeOut/easeInOut/hold, camera zoom with `scale`, and blue keyframe diamonds on timeline)
+- **Current step:** 20. Bones
+- **Last finished task:** 19.3 Add blue keyframe diamonds, Add Keyframe, and Easing selector to `TimelinePanel` + unit tests
+- **Next action:** implement Step 20 (bones, weights, inverse kinematics, pose keyframes, Manch rig mode UI, and `.rgm` rig binary persistence)
 - **Last updated:** 2026-12-23
 
 ## Steps
@@ -29,15 +29,15 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 16 | MCP server and security | Done | `npm run typecheck`, `npm run build`, `npm test` (32/32), `npm run test:e2e` (1/1) |
 | 17 | AI drawing | Done | `npm run typecheck`, `npm run build`, `npm test` (34/34), `npm run test:e2e` (1/1) |
 | 18 | Smudge and wet paint | Done | `npm run typecheck`, `npm run build`, `npm test` (36/36), `npm run test:e2e` (1/1) |
-| 19 | Keyframes and camera | In progress | |
-| 20 | Bones | Not started | |
+| 19 | Keyframes and camera | Done | `npm run typecheck`, `npm run build`, `npm test` (37/37), `npm run test:e2e` (1/1) |
+| 20 | Bones | In progress | |
 | 21 | Settings, testing and fixes | Not started | |
 | 22 | Deploy | Not started | |
 
 ## Tasks for the current step
-- [ ] 19.1 Add `keyframe.set` and `keyframe.delete` commands in `CommandProcessor` (one per target/property/frame; camera zoom via `scale`) + easing evaluator (`linear`, `easeIn`, `easeOut`, `easeInOut`, `hold`)
-- [ ] 19.2 Apply animated layer & camera transforms at `currentFrame` in `StudioCanvas` and `buildProjectSvg`
-- [ ] 19.3 Add blue keyframe diamonds, Add Keyframe, and Easing selector to `TimelinePanel` + unit tests
+- [ ] 20.1 Add `rig.addBone`, `rig.deleteBone`, `rig.autoWeights`, `rig.paintWeights`, and `rig.pose` commands in `CommandProcessor` (loop prevention, blocking media rigging)
+- [ ] 20.2 Implement 2D bone kinematics (FK/IK) and Linear Blend Skinning deformation in `src/shared/rigging.ts` + `.rgm` `rigs/<id>.json` & `rigs/<id>.bin` persistence
+- [ ] 20.3 Build Manch rig mode UI (blue bones, round joints, weight colors, Bone tree panel, Done button) + unit & E2E tests
 
 ## Waiting for the user
 None.

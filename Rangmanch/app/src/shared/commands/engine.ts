@@ -1308,6 +1308,62 @@ export class CommandProcessor {
           }
         }
       }
+
+      case 'keyframe.set': {
+        const { targetType, targetId, property, frame, value, easing } = command.payload
+        if (targetType === 'layer' && !current.layers[targetId]) {
+          return { ok: false, error: `Layer "${targetId}" not found` }
+        }
+        if (targetType === 'camera' && current.camera.id !== targetId) {
+          return { ok: false, error: `Camera "${targetId}" not found` }
+        }
+        const filtered = current.keyframes.filter(
+          (k) =>
+            !(
+              k.targetType === targetType &&
+              k.targetId === targetId &&
+              k.property === property &&
+              k.frame === frame
+            )
+        )
+        const nextKeyframes = [
+          ...filtered,
+          { targetType, targetId, property, frame, value, easing }
+        ]
+        return {
+          ok: true,
+          project: {
+            ...current,
+            durationFrames: Math.max(current.durationFrames, frame),
+            keyframes: nextKeyframes,
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'keyframe.delete': {
+        const { targetType, targetId, property, frame } = command.payload
+        const nextKeyframes = current.keyframes.filter(
+          (k) =>
+            !(
+              k.targetType === targetType &&
+              k.targetId === targetId &&
+              k.property === property &&
+              k.frame === frame
+            )
+        )
+        if (nextKeyframes.length === current.keyframes.length) {
+          return { ok: false, error: 'Keyframe not found' }
+        }
+        return {
+          ok: true,
+          project: {
+            ...current,
+            keyframes: nextKeyframes,
+            updatedAt: now
+          }
+        }
+      }
     }
   }
 }

@@ -1,6 +1,7 @@
 import {
   Camera,
   Copy,
+  Diamond,
   Layers as LayersIcon,
   Mic,
   Pause,
@@ -13,7 +14,7 @@ import {
   Volume2
 } from 'lucide-react'
 import { useState, type JSX } from 'react'
-import type { Project } from '../../../shared/schema'
+import type { Easing, Project } from '../../../shared/schema'
 import { Button, Panel, ToolButton } from './ui'
 import './TimelinePanel.css'
 
@@ -51,6 +52,8 @@ export function TimelinePanel({
   onCommand
 }: TimelinePanelProps): JSX.Element {
   const [splitError, setSplitError] = useState<string | null>(null)
+  const [selectedEasing, setSelectedEasing] = useState<Easing>('linear')
+  const [cameraTrackSelected, setCameraTrackSelected] = useState(false)
   const totalFrames = Math.max(project.durationFrames, 1)
   const frameNumbers = Array.from({ length: totalFrames }, (_, i) => i + 1)
 
@@ -154,6 +157,53 @@ export function TimelinePanel({
             icon={<Trash2 size={18} />}
             onClick={handleDeleteFrame}
           />
+          <Button
+            variant="secondary"
+            data-testid="add-keyframe-btn"
+            onClick={() => {
+              if (cameraTrackSelected) {
+                onCommand({
+                  type: 'keyframe.set',
+                  payload: {
+                    targetType: 'camera',
+                    targetId: project.camera.id,
+                    property: 'scale',
+                    frame: currentFrame,
+                    value: project.camera.zoom,
+                    easing: selectedEasing
+                  }
+                })
+              } else if (activeLayer) {
+                onCommand({
+                  type: 'keyframe.set',
+                  payload: {
+                    targetType: 'layer',
+                    targetId: activeLayer.id,
+                    property: 'opacity',
+                    frame: currentFrame,
+                    value: activeLayer.opacity,
+                    easing: selectedEasing
+                  }
+                })
+              }
+            }}
+          >
+            <Diamond size={14} style={{ color: 'var(--rm-secondary)' }} />
+            Key
+          </Button>
+          <select
+            aria-label="Keyframe easing"
+            className="rm-select"
+            style={{ height: '32px' }}
+            value={selectedEasing}
+            onChange={(e) => setSelectedEasing(e.target.value as Easing)}
+          >
+            <option value="linear">linear</option>
+            <option value="easeIn">easeIn</option>
+            <option value="easeOut">easeOut</option>
+            <option value="easeInOut">easeInOut</option>
+            <option value="hold">hold</option>
+          </select>
           {onRecordAudio ? (
             <ToolButton
               label={isRecordingAudio ? 'Stop recording' : 'Record audio'}
@@ -235,8 +285,11 @@ export function TimelinePanel({
               <div key={lid} className="rm-track-row">
                 <span
                   className="rm-track-label"
-                  style={{ fontWeight: lid === activeLayerId ? 600 : 400 }}
-                  onClick={() => onSelectLayer(lid)}
+                  style={{ fontWeight: !cameraTrackSelected && lid === activeLayerId ? 600 : 400 }}
+                  onClick={() => {
+                    setCameraTrackSelected(false)
+                    onSelectLayer(lid)
+                  }}
                 >
                   {layer.name}
                 </span>
@@ -244,6 +297,9 @@ export function TimelinePanel({
                   {frameNumbers.map((f) => {
                     const hasCel = cels.some(
                       (c) => f >= c.startFrame && f < c.startFrame + c.holdFrames
+                    )
+                    const hasKeyframe = project.keyframes.some(
+                      (k) => k.targetType === 'layer' && k.targetId === lid && k.frame === f
                     )
                     return (
                       <button
@@ -253,11 +309,16 @@ export function TimelinePanel({
                         data-has-cel={hasCel ? 'true' : 'false'}
                         data-current={f === currentFrame ? 'true' : 'false'}
                         onClick={() => {
+                          setCameraTrackSelected(false)
                           onSelectLayer(lid)
                           onSelectFrame(f)
                         }}
                       >
-                        {f}
+                        {hasKeyframe ? (
+                          <Diamond size={12} style={{ color: 'var(--rm-secondary)' }} />
+                        ) : (
+                          f
+                        )}
                       </button>
                     )
                   })}
@@ -267,21 +328,43 @@ export function TimelinePanel({
           })}
 
           <div className="rm-track-row">
-            <span className="rm-track-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <span
+              className="rm-track-label"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                fontWeight: cameraTrackSelected ? 600 : 400,
+                cursor: 'pointer'
+              }}
+              onClick={() => setCameraTrackSelected(true)}
+            >
               <Camera size={14} /> Camera
             </span>
             <div className="rm-track-frames">
-              {frameNumbers.map((f) => (
-                <button
-                  key={`cam-${f}`}
-                  type="button"
-                  className="rm-frame-cell"
-                  data-current={f === currentFrame ? 'true' : 'false'}
-                  onClick={() => onSelectFrame(f)}
-                >
-                  ·
-                </button>
-              ))}
+              {frameNumbers.map((f) => {
+                const hasCamKey = project.keyframes.some(
+                  (k) => k.targetType === 'camera' && k.frame === f
+                )
+                return (
+                  <button
+                    key={`cam-${f}`}
+                    type="button"
+                    className="rm-frame-cell"
+                    data-current={f === currentFrame ? 'true' : 'false'}
+                    onClick={() => {
+                      setCameraTrackSelected(true)
+                      onSelectFrame(f)
+                    }}
+                  >
+                    {hasCamKey ? (
+                      <Diamond size={12} style={{ color: 'var(--rm-secondary)' }} />
+                    ) : (
+                      '·'
+                    )}
+                  </button>
+                )
+              })}
             </div>
           </div>
         </div>

@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'child_process'
 import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
+import { evaluateCameraAtFrame, evaluateLayerAtFrame } from '../../shared/keyframes'
 import type { Project } from '../../shared/schema'
 
 export type ExportFormat = 'mp4' | 'gif' | 'png-sequence' | 'png' | 'svg'
@@ -52,6 +53,16 @@ export function buildProjectSvg(
     )
   }
 
+  const cam = evaluateCameraAtFrame(project, frame)
+  const hasCamTransform = cam.x !== 0 || cam.y !== 0 || cam.zoom !== 1 || cam.rotation !== 0
+  if (hasCamTransform) {
+    const cx = project.width / 2
+    const cy = project.height / 2
+    parts.push(
+      `<g transform="translate(${cx - cam.x},${cy - cam.y}) scale(${cam.zoom}) rotate(${cam.rotation}) translate(${-cx},${-cy})">`
+    )
+  }
+
   for (const layerId of project.layerOrder) {
     const layer = project.layers[layerId]
     if (!layer || !layer.visible || layer.type !== 'drawing') continue
@@ -65,7 +76,17 @@ export function buildProjectSvg(
     )
     if (!cel) continue
 
-    parts.push(`<g id="${escapeXml(layer.id)}" opacity="${layer.opacity}">`)
+    const lt = evaluateLayerAtFrame(project, layerId, frame)
+    const lx = lt?.x ?? layer.transform.x
+    const ly = lt?.y ?? layer.transform.y
+    const lsx = lt?.scaleX ?? layer.transform.scaleX
+    const lsy = lt?.scaleY ?? layer.transform.scaleY
+    const lrot = lt?.rotation ?? layer.transform.rotation
+    const lop = lt?.opacity ?? layer.opacity
+
+    parts.push(
+      `<g id="${escapeXml(layer.id)}" opacity="${lop}" transform="translate(${lx},${ly}) scale(${lsx},${lsy}) rotate(${lrot})">`
+    )
     for (const actionId of cel.actionIds) {
       const action = project.actions[actionId]
       const points = project.strokePoints[actionId]
@@ -85,6 +106,10 @@ export function buildProjectSvg(
         )
       }
     }
+    parts.push('</g>')
+  }
+
+  if (hasCamTransform) {
     parts.push('</g>')
   }
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type PointerEvent } from 'react'
+import { evaluateCameraAtFrame, evaluateLayerAtFrame } from '../../../shared/keyframes'
 import type { Project, StrokePoint } from '../../../shared/schema'
 import type { SelectionShape } from '../../../shared/selection'
 import { WebGLCanvas, type RenderStroke } from './WebGLCanvas'
@@ -163,7 +164,7 @@ export function StudioCanvas({
       if (layer.clipped && i === 0) {
         continue
       }
-      const effectiveOpacity = layer.opacity * (parentGroup ? parentGroup.opacity : 1)
+      const effectiveOpacity = (evaluateLayerAtFrame(project, layerId, currentFrame)?.opacity ?? layer.opacity) * (parentGroup ? parentGroup.opacity : 1)
       const layerCels = Object.values(project.cels)
         .filter((c) => c.layerId === layerId)
         .sort((a, b) => a.startFrame - b.startFrame)
@@ -425,6 +426,11 @@ export function StudioCanvas({
     }
   }
 
+  const camAtFrame = useMemo(
+    () => evaluateCameraAtFrame(project, currentFrame),
+    [project, currentFrame]
+  )
+
   return (
     <div
       style={{
@@ -432,7 +438,7 @@ export function StudioCanvas({
         maxWidth: '100%',
         maxHeight: '100%',
         aspectRatio: `${project.width} / ${project.height}`,
-        transform: `translate(${viewPanX}px, ${viewPanY}px) scale(${viewZoom}) rotate(${viewRotationDeg}deg)`,
+        transform: `translate(${viewPanX - camAtFrame.x}px, ${viewPanY - camAtFrame.y}px) scale(${viewZoom * camAtFrame.zoom}) rotate(${viewRotationDeg + camAtFrame.rotation}deg)`,
         transformOrigin: 'center center',
         background: project.background ?? 'transparent'
       }}

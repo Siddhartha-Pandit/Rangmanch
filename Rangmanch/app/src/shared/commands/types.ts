@@ -1,13 +1,18 @@
 import { z } from 'zod'
 import {
   blendModeSchema,
+  easingSchema,
   hexColorSchema,
   pointSchema,
   rgbHexColorSchema,
   transformSchema,
   uuidSchema
 } from '../schema/primitives'
-import { layerTypeSchema } from '../schema/project'
+import {
+  keyframePropertySchema,
+  keyframeTargetTypeSchema,
+  layerTypeSchema
+} from '../schema/project'
 import { selectionShapeSchema } from '../selection'
 
 export const commandSourceSchema = z.enum(['user', 'ai']).default('user')
@@ -311,6 +316,30 @@ export const audioFadeCommandSchema = z.object({
   })
 })
 
+export const keyframeSetCommandSchema = z.object({
+  type: z.literal('keyframe.set'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    targetType: keyframeTargetTypeSchema,
+    targetId: uuidSchema,
+    property: keyframePropertySchema,
+    frame: z.number().int().min(1),
+    value: z.union([z.number().finite(), z.tuple([z.number().finite(), z.number().finite()])]),
+    easing: easingSchema.default('linear')
+  })
+})
+
+export const keyframeDeleteCommandSchema = z.object({
+  type: z.literal('keyframe.delete'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    targetType: keyframeTargetTypeSchema,
+    targetId: uuidSchema,
+    property: keyframePropertySchema,
+    frame: z.number().int().min(1)
+  })
+})
+
 export const commandSchema = z.discriminatedUnion('type', [
   addLayerCommandSchema,
   deleteLayerCommandSchema,
@@ -337,7 +366,9 @@ export const commandSchema = z.discriminatedUnion('type', [
   audioTrimCommandSchema,
   audioSplitCommandSchema,
   audioVolumeCommandSchema,
-  audioFadeCommandSchema
+  audioFadeCommandSchema,
+  keyframeSetCommandSchema,
+  keyframeDeleteCommandSchema
 ])
 
 export type AppCommand = z.infer<typeof commandSchema>
