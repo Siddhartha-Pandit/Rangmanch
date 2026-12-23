@@ -1,0 +1,198 @@
+import { z } from 'zod'
+import {
+  blendModeSchema,
+  easingSchema,
+  hexColorSchema,
+  isoDateTimeSchema,
+  rgbHexColorSchema,
+  transformSchema,
+  uuidSchema
+} from './primitives'
+
+export const manifestFileEntrySchema = z.object({
+  path: z.string().min(1),
+  size: z.number().int().min(0),
+  sha256: z.string().regex(/^[0-9a-fA-F]{64}$/, 'Expected SHA-256 hex digest')
+})
+
+export const manifestSchema = z.object({
+  format: z.literal('rangmanch'),
+  version: z.number().int().min(1),
+  appVersion: z.string().min(1),
+  files: z.array(manifestFileEntrySchema)
+})
+
+export type Manifest = z.infer<typeof manifestSchema>
+
+export const layerTypeSchema = z.enum(['drawing', 'image', 'video', 'audio', 'group'])
+export type LayerType = z.infer<typeof layerTypeSchema>
+
+export const mediaSettingsSchema = z.object({
+  trimIn: z.number().min(0).finite(),
+  trimOut: z.number().min(0).finite(),
+  speed: z.number().positive().finite(),
+  volume: z.number().min(0).max(2).finite(),
+  fadeIn: z.number().min(0).finite(),
+  fadeOut: z.number().min(0).finite()
+})
+
+export type MediaSettings = z.infer<typeof mediaSettingsSchema>
+
+export const layerSchema = z.object({
+  id: uuidSchema,
+  name: z.string().min(1).max(120),
+  type: layerTypeSchema,
+  parentId: uuidSchema.nullable(),
+  visible: z.boolean(),
+  locked: z.boolean(),
+  clipped: z.boolean(),
+  opacity: z.number().min(0).max(1),
+  blendMode: blendModeSchema,
+  startFrame: z.number().int().min(1),
+  duration: z.number().int().min(1),
+  transform: transformSchema,
+  assetId: z.string().min(1).nullable(),
+  rigId: uuidSchema.nullable(),
+  mediaSettings: mediaSettingsSchema.optional()
+})
+
+export type Layer = z.infer<typeof layerSchema>
+
+export const celSchema = z.object({
+  id: uuidSchema,
+  layerId: uuidSchema,
+  startFrame: z.number().int().min(1),
+  holdFrames: z.number().int().min(1),
+  actionIds: z.array(uuidSchema)
+})
+
+export type Cel = z.infer<typeof celSchema>
+
+export const assetKindSchema = z.enum(['image', 'video', 'audio'])
+
+export const assetSchema = z.object({
+  id: z.string().regex(/^[0-9a-fA-F]{64}$/, 'Asset ID must be a SHA-256 hex digest'),
+  kind: assetKindSchema,
+  originalName: z.string().min(1),
+  width: z.number().int().positive().optional(),
+  height: z.number().int().positive().optional(),
+  seconds: z.number().min(0).finite().optional()
+})
+
+export type Asset = z.infer<typeof assetSchema>
+
+export const actionTypeSchema = z.enum(['stroke', 'erase', 'smudge', 'fill'])
+
+export const fillParamsSchema = z.object({
+  x: z.number().finite(),
+  y: z.number().finite(),
+  tolerance: z.number().min(0).max(255),
+  gapSize: z.number().min(0).max(100)
+})
+
+export const drawingActionSchema = z.object({
+  id: uuidSchema,
+  type: actionTypeSchema,
+  brushId: z.string().min(1).optional(),
+  color: rgbHexColorSchema,
+  size: z.number().min(1).max(1000),
+  opacity: z.number().min(0.01).max(1),
+  seed: z.number().int(),
+  transform: transformSchema,
+  source: z.enum(['user', 'ai']),
+  pointOffset: z.number().int().min(0),
+  pointCount: z.number().int().min(0),
+  fill: fillParamsSchema.optional()
+})
+
+export type DrawingAction = z.infer<typeof drawingActionSchema>
+
+export const brushSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  group: z.string().min(1),
+  tip: z.string().min(1),
+  spacing: z.number().min(0.01).max(10),
+  jitter: z.number().min(0).max(1),
+  scatter: z.number().min(0).max(1),
+  grain: z.number().min(0).max(1),
+  wetness: z.number().min(0).max(1),
+  mixing: z.number().min(0).max(1),
+  pressureCurve: z.array(z.number().min(0).max(1)).min(2)
+})
+
+export type Brush = z.infer<typeof brushSchema>
+
+export const boneSchema = z.object({
+  id: uuidSchema,
+  parentId: uuidSchema.nullable(),
+  name: z.string().min(1).max(120),
+  x: z.number().finite(),
+  y: z.number().finite(),
+  length: z.number().positive().finite(),
+  angle: z.number().finite()
+})
+
+export type Bone = z.infer<typeof boneSchema>
+
+export const rigSchema = z.object({
+  id: uuidSchema,
+  layerId: uuidSchema,
+  bones: z.array(boneSchema)
+})
+
+export type Rig = z.infer<typeof rigSchema>
+
+export const weightSchema = z.object({
+  actionId: uuidSchema,
+  pointIndex: z.number().int().min(0),
+  boneIds: z.array(uuidSchema).min(1).max(4),
+  values: z.array(z.number().min(0).max(1)).min(1).max(4)
+})
+
+export type Weight = z.infer<typeof weightSchema>
+
+export const keyframeTargetTypeSchema = z.enum(['layer', 'bone', 'camera'])
+export const keyframePropertySchema = z.enum(['position', 'scale', 'rotation', 'opacity'])
+
+export const keyframeSchema = z.object({
+  targetType: keyframeTargetTypeSchema,
+  targetId: uuidSchema,
+  property: keyframePropertySchema,
+  frame: z.number().int().min(1),
+  value: z.union([z.number().finite(), z.tuple([z.number().finite(), z.number().finite()])]),
+  easing: easingSchema
+})
+
+export type Keyframe = z.infer<typeof keyframeSchema>
+
+export const cameraSchema = z.object({
+  id: uuidSchema,
+  x: z.number().finite(),
+  y: z.number().finite(),
+  zoom: z.number().positive().finite(),
+  rotation: z.number().finite()
+})
+
+export type Camera = z.infer<typeof cameraSchema>
+
+export const projectSchema = z.object({
+  id: uuidSchema,
+  name: z.string().min(1).max(120),
+  width: z.number().int().min(64).max(8192),
+  height: z.number().int().min(64).max(8192),
+  fps: z.number().int().min(1).max(60),
+  background: hexColorSchema.nullable(),
+  durationFrames: z.number().int().min(1),
+  layerOrder: z.array(uuidSchema),
+  layers: z.record(uuidSchema, layerSchema),
+  cels: z.record(uuidSchema, celSchema),
+  assets: z.record(z.string().min(1), assetSchema),
+  rigs: z.record(uuidSchema, rigSchema),
+  keyframes: z.array(keyframeSchema),
+  camera: cameraSchema,
+  createdAt: isoDateTimeSchema,
+  updatedAt: isoDateTimeSchema
+})
+
+export type Project = z.infer<typeof projectSchema>

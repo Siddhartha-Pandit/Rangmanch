@@ -1,9 +1,9 @@
 # Rangmanch: progress
 
 ## Current position
-- **Current step:** 2. Schema and commands
-- **Last finished task:** 1.3 Configure Vitest + sample test and verify Electron window opens and test passes
-- **Next action:** split Step 2 (Schema and commands) into tasks in `PROGRESS.md` and start implementing Data Schema types and Zod validation
+- **Current step:** 3. Design and Studio shell
+- **Last finished task:** 2.3 Add unit tests for adding, undoing, and redoing a layer and rejecting bad data
+- **Next action:** split Step 3 (Design and Studio shell) into tasks in `PROGRESS.md` and create the single theme file + shared UI components + Studio shell
 - **Last updated:** 2026-12-23
 
 ## Steps
@@ -12,8 +12,8 @@ Status is one of: Not started, In progress, Done, Blocked.
 | Step | Name | Status | Checked how |
 | --- | --- | --- | --- |
 | 1 | Project setup | Done | `npm run typecheck`, `npm run build`, `npm test` (1/1), `npm run test:e2e` (1/1) |
-| 2 | Schema and commands | In progress | |
-| 3 | Design and Studio shell | Not started | |
+| 2 | Schema and commands | Done | `npm run typecheck`, `npm test` (9/9 passed) |
+| 3 | Design and Studio shell | In progress | |
 | 4 | Start and New project | Not started | |
 | 5 | Canvas and first pen | Not started | |
 | 6 | Basic tools | Not started | |
@@ -35,9 +35,9 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 22 | Deploy | Not started | |
 
 ## Tasks for the current step
-- [x] 1.1 Initialize `Rangmanch/app` with `package.json`, `tsconfig.json` (strict mode), `electron.vite.config.ts`, and `.gitignore`
-- [x] 1.2 Implement Electron main process (with `contextIsolation`, `sandbox`, `nodeIntegration: false`, strict CSP), preload script, and minimal React renderer
-- [x] 1.3 Configure Vitest + sample test and verify Electron window opens and test passes
+- [x] 2.1 Define Data Schema types and Zod validators in `src/shared/schema/`
+- [x] 2.2 Implement typed command system and undo/redo history (>= 100 steps) in `src/shared/commands/`
+- [x] 2.3 Add unit tests for adding, undoing, and redoing a layer and rejecting bad data
 
 ## Waiting for the user
 None.
