@@ -113,8 +113,24 @@ void main() {
     vec2 hp = vec2(p.x, -p.y + 0.15) * 1.15;
     float eq = pow(hp.x * hp.x + hp.y * hp.y - 0.65, 3.0) - hp.x * hp.x * pow(hp.y, 3.0);
     mask = eq <= 0.0 ? 1.0 : 0.0;
+  } else if (u_tipKind == 5) {
+    // bokeh / bubble ring
+    float ring = smoothstep(1.0, 0.85, dist) - smoothstep(0.75, 0.6, dist) * 0.7;
+    mask = clamp(ring, 0.0, 1.0);
+  } else if (u_tipKind == 6) {
+    // flower / leaf
+    float a = atan(p.y, p.x);
+    float r = 0.5 + 0.4 * abs(sin(a * 3.0));
+    mask = dist <= r ? 1.0 : 0.0;
+  } else if (u_tipKind == 7) {
+    // smiley
+    float face = smoothstep(1.0, 0.9, dist);
+    float leftEye = length(p - vec2(-0.32, -0.22)) < 0.12 ? 1.0 : 0.0;
+    float rightEye = length(p - vec2(0.32, -0.22)) < 0.12 ? 1.0 : 0.0;
+    float smile = (abs(dist - 0.48) < 0.08 && p.y > 0.1) ? 1.0 : 0.0;
+    mask = clamp(face - leftEye - rightEye - smile, 0.0, 1.0);
   } else {
-    // round / textured
+    // round / textured / dot / halftone
     mask = smoothstep(1.0, 0.82, dist);
   }
 
@@ -134,6 +150,9 @@ function tipToInt(tip: string): number {
   if (tip === 'flat' || tip === 'chisel' || tip === 'oblique') return 2
   if (tip === 'star' || tip === 'sparkle') return 3
   if (tip === 'heart') return 4
+  if (tip === 'bokeh' || tip === 'bubble') return 5
+  if (tip === 'flower' || tip === 'leaf') return 6
+  if (tip === 'smiley') return 7
   return 0
 }
 

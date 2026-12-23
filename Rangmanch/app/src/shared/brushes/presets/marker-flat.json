@@ -1,0 +1,17 @@
+{
+  "id": "marker-flat",
+  "name": "Flat Tip Marker",
+  "group": "Markers",
+  "tip": "flat",
+  "spacing": 0.14,
+  "jitter": 0,
+  "scatter": 0,
+  "grain": 0.05,
+  "wetness": 0,
+  "mixing": 0,
+  "pressureCurve": [
+    0.85,
+    0.95,
+    1
+  ]
+}

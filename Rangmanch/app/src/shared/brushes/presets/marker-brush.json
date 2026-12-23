@@ -1,0 +1,17 @@
+{
+  "id": "marker-brush",
+  "name": "Brush Tip Marker",
+  "group": "Markers",
+  "tip": "round",
+  "spacing": 0.12,
+  "jitter": 0.02,
+  "scatter": 0,
+  "grain": 0.04,
+  "wetness": 0,
+  "mixing": 0,
+  "pressureCurve": [
+    0.25,
+    0.7,
+    1
+  ]
+}

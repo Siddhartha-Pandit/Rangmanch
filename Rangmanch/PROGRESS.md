@@ -35,7 +35,7 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 22 | Deploy | Not started | |
 
 ## Tasks for the current step
-- [ ] 11.1 Add JSON brush settings files for Pens, Pencils, Markers, Calligraphy, Crayons & pastels, Airbrushes, and Patterns in `src/shared/brushes/presets/`
+- [x] 11.1 Add JSON brush settings files for Pens, Pencils, Markers, Calligraphy, Crayons & pastels, Airbrushes, and Patterns in `src/shared/brushes/presets/`
 - [ ] 11.2 Enhance `WebGLCanvas` tip shapes (stipple, bokeh, bubbles, smiley, leaf, ginkgo, flower, suns, halftone, dotted) for Pattern brushes
 - [ ] 11.3 Add unit tests verifying every listed brush loads, draws, and replays identically
 
