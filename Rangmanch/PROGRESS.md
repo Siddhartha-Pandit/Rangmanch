@@ -2,8 +2,8 @@
 
 ## Current position
 - **Current step:** 22. Deploy
-- **Last finished task:** 21.3 Audit all error/empty states and run full `typecheck`, `build`, `vitest`, and `playwright` verification
-- **Next action:** configure `electron-builder` (`electron-builder.yml`) with `.rgm` file association for Windows, macOS, and Linux + GitHub Releases workflow
+- **Last finished task:** 22.3 Verify local Windows build packaging (`npm run dist:dir` produced `dist/win-unpacked/Rangmanch.exe`) and record macOS/Linux/signing checks
+- **Next action:** user to provide Apple Developer / Windows code-signing certificates and test installers on clean Windows, macOS, and Linux machines
 - **Last updated:** 2026-12-23
 
 ## Steps
@@ -32,15 +32,18 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 19 | Keyframes and camera | Done | `npm run typecheck`, `npm run build`, `npm test` (37/37), `npm run test:e2e` (1/1) |
 | 20 | Bones | Done | `npm run typecheck`, `npm run build`, `npm test` (39/39), `npm run test:e2e` (1/1) |
 | 21 | Settings, testing and fixes | Done | `npm run typecheck`, `npm run build`, `npm test` (41/41), `npm run test:e2e` (1/1) |
-| 22 | Deploy | In progress | |
+| 22 | Deploy | Blocked | `npm run dist:dir` succeeded (`dist/win-unpacked/Rangmanch.exe`); waiting on signing certs & clean-machine macOS/Linux/Windows install verification |
 
 ## Tasks for the current step
-- [ ] 22.1 Add `electron-builder.yml` (Windows NSIS, macOS DMG, Linux AppImage, `.rgm` file association) and `package.json` dist scripts
-- [ ] 22.2 Add `.github/workflows/release.yml` for GitHub Releases across Windows, macOS, and Linux
-- [ ] 22.3 Verify local Windows build packaging and record macOS/Linux/signing checks in Waiting for the user
+- [x] 22.1 Add `electron-builder.yml` (Windows NSIS, macOS DMG, Linux AppImage, `.rgm` file association) and `package.json` dist scripts
+- [x] 22.2 Add `.github/workflows/release.yml` for GitHub Releases across Windows, macOS, and Linux
+- [x] 22.3 Verify local Windows build packaging and record macOS/Linux/signing checks in Waiting for the user
 
 ## Waiting for the user
-None.
+- Apple Developer Program certificate ($99/yr) for macOS signing & notarization
+- Windows code-signing certificate for public release
+- Clean-machine installation & `.rgm` file-association verification on Windows, macOS (13+), and Linux (Ubuntu 22.04+)
+- Hardware stylus pressure/tilt verification on physical pen tablet
 
 ## Known issues
 None.

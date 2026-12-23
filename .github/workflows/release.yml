@@ -1,0 +1,41 @@
+name: Release Rangmanch
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Rangmanch/app/package-lock.json
+
+      - name: Install dependencies
+        working-directory: Rangmanch/app
+        run: npm ci
+
+      - name: Typecheck & unit tests
+        working-directory: Rangmanch/app
+        run: npm run typecheck && npm test
+
+      - name: Build & publish installers
+        working-directory: Rangmanch/app
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx electron-vite build && npx electron-builder --publish always
