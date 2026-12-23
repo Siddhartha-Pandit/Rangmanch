@@ -391,6 +391,179 @@ export class CommandProcessor {
         }
       }
 
+      case 'layer.duplicate': {
+        const source = current.layers[command.payload.layerId]
+        if (!source) {
+          return { ok: false, error: `Layer "${command.payload.layerId}" not found` }
+        }
+        const newLayerId = command.payload.newLayerId ?? newId()
+        if (current.layers[newLayerId]) {
+          return { ok: false, error: `Layer "${newLayerId}" already exists` }
+        }
+
+        const duplicated: Layer = {
+          ...source,
+          id: newLayerId,
+          name: `${source.name} copy`,
+          locked: false,
+          rigId: null,
+          transform: { ...source.transform }
+        }
+
+        const nextOrder = [...current.layerOrder]
+        const idx = nextOrder.indexOf(source.id)
+        nextOrder.splice(idx + 1, 0, newLayerId)
+
+        const nextCels: Record<string, Cel> = { ...current.cels }
+        const nextActions: Record<string, DrawingAction> = { ...current.actions }
+        const nextStrokePoints: Record<string, StrokePoint[]> = { ...current.strokePoints }
+
+        for (const cel of Object.values(current.cels)) {
+          if (cel.layerId !== source.id) continue
+          const newCelId = newId()
+          const newActionIds: string[] = []
+          for (const aid of cel.actionIds) {
+            const act = current.actions[aid]
+            if (!act) continue
+            const newActId = newId()
+            newActionIds.push(newActId)
+            nextActions[newActId] = { ...act, id: newActId, transform: { ...act.transform } }
+            const pts = current.strokePoints[aid]
+            if (pts) {
+              nextStrokePoints[newActId] = pts.map((p) => ({ ...p }))
+            }
+          }
+          nextCels[newCelId] = {
+            ...cel,
+            id: newCelId,
+            layerId: newLayerId,
+            actionIds: newActionIds
+          }
+        }
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            layerOrder: nextOrder,
+            layers: { ...current.layers, [newLayerId]: duplicated },
+            cels: nextCels,
+            actions: nextActions,
+            strokePoints: nextStrokePoints,
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'layer.merge': {
+        const { sourceLayerId, targetLayerId } = command.payload
+        if (sourceLayerId === targetLayerId) {
+          return { ok: false, error: 'Cannot merge a layer into itself' }
+        }
+        const source = current.layers[sourceLayerId]
+        const target = current.layers[targetLayerId]
+        if (!source || !target) {
+          return { ok: false, error: 'Source or target layer not found' }
+        }
+        if (source.type !== 'drawing' || target.type !== 'drawing') {
+          return { ok: false, error: 'Only drawing layers can be merged together' }
+        }
+        if (source.locked || target.locked) {
+          return { ok: false, error: 'Unlock both layers before merging' }
+        }
+
+        const nextCels: Record<string, Cel> = { ...current.cels }
+        const targetCels = Object.values(nextCels).filter((c) => c.layerId === targetLayerId)
+        const sourceCels = Object.values(nextCels).filter((c) => c.layerId === sourceLayerId)
+
+        let primaryTargetCel = targetCels[0]
+        if (!primaryTargetCel) {
+          const cid = newId()
+          primaryTargetCel = {
+            id: cid,
+            layerId: targetLayerId,
+            startFrame: 1,
+            holdFrames: 1,
+            actionIds: []
+          }
+          nextCels[cid] = primaryTargetCel
+        }
+
+        const mergedActionIds = [...primaryTargetCel.actionIds]
+        for (const sc of sourceCels) {
+          mergedActionIds.push(...sc.actionIds)
+          delete nextCels[sc.id]
+        }
+        nextCels[primaryTargetCel.id] = {
+          ...primaryTargetCel,
+          actionIds: mergedActionIds
+        }
+
+        const nextLayers = { ...current.layers }
+        delete nextLayers[sourceLayerId]
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            layerOrder: current.layerOrder.filter((id) => id !== sourceLayerId),
+            layers: nextLayers,
+            cels: nextCels,
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'layer.group': {
+        const groupId = command.payload.groupId ?? newId()
+        if (current.layers[groupId]) {
+          return { ok: false, error: `Layer "${groupId}" already exists` }
+        }
+        for (const lid of command.payload.layerIds) {
+          if (!current.layers[lid]) {
+            return { ok: false, error: `Layer "${lid}" not found` }
+          }
+        }
+
+        const groupLayer: Layer = {
+          id: groupId,
+          name: command.payload.name,
+          type: 'group',
+          parentId: null,
+          visible: true,
+          locked: false,
+          clipped: false,
+          opacity: 1,
+          blendMode: 'normal',
+          startFrame: 1,
+          duration: current.durationFrames,
+          transform: { ...DEFAULT_TRANSFORM },
+          assetId: null,
+          rigId: null
+        }
+
+        const firstIndex = Math.min(
+          ...command.payload.layerIds.map((lid) => current.layerOrder.indexOf(lid))
+        )
+        const nextOrder = [...current.layerOrder]
+        nextOrder.splice(Math.max(0, firstIndex), 0, groupId)
+
+        const nextLayers: Record<string, Layer> = { ...current.layers, [groupId]: groupLayer }
+        for (const lid of command.payload.layerIds) {
+          nextLayers[lid] = { ...nextLayers[lid]!, parentId: groupId }
+        }
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            layerOrder: nextOrder,
+            layers: nextLayers,
+            updatedAt: now
+          }
+        }
+      }
+
       case 'project.update': {
         return {
           ok: true,

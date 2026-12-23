@@ -95,6 +95,16 @@ test('Start screen, New project presets, and Studio shell in light and dark them
         await expect(window.getByTestId('color-r-input')).toHaveValue('31')
         await expect(window.getByTestId('color-g-input')).toHaveValue('78')
         await expect(window.getByTestId('color-b-input')).toHaveValue('154')
+
+        // Close color picker and test Layers panel (add, duplicate, delete)
+        await window.getByTestId('color-swatch-btn').click()
+        await expect(window.getByTestId('layers-panel')).toBeVisible()
+        await window.getByTestId('add-layer-btn').click()
+        await expect(window.getByTestId('layer-row-Layer 2')).toBeVisible()
+        await window.getByTestId('duplicate-layer-btn').click()
+        await expect(window.getByTestId('layer-row-Layer 2 copy')).toBeVisible()
+        await window.getByTestId('delete-layer-btn').click()
+        await expect(window.getByTestId('layer-row-Layer 2 copy')).not.toBeVisible()
       }
 
       await window.getByTestId('home-btn').click()

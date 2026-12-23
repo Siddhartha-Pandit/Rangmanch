@@ -26,6 +26,7 @@ import { useEffect, useState, type JSX } from 'react'
 import type { Project, StrokePoint } from '../../../shared/schema'
 import { StudioCanvas } from '../canvas/StudioCanvas'
 import { ColorPickerPanel } from '../components/ColorPickerPanel'
+import { LayersPanel } from '../components/LayersPanel'
 import { Button, Panel, SliderWithInput, ToolButton } from '../components/ui'
 import type { ThemeMode } from '../theme/tokens'
 import './StudioShell.css'
@@ -50,6 +51,8 @@ export interface StudioShellProps {
   canRedo: boolean
   isDirty: boolean
   onSave: (forceSaveAs?: boolean) => void
+  onSelectLayer: (layerId: string) => void
+  onCommand: (command: unknown) => { ok: boolean; error?: string }
   onChangeColor: (hex: string) => void
   onSaveSwatch: (hex: string) => void
   onChangeBrushSize: (size: number) => void
@@ -92,6 +95,8 @@ export function StudioShell({
   canRedo,
   isDirty,
   onSave,
+  onSelectLayer,
+  onCommand,
   onChangeColor,
   onSaveSwatch,
   onChangeBrushSize,
@@ -355,12 +360,12 @@ export function StudioShell({
                 onActivateEyedropper={() => setActiveTool('eyedropper')}
               />
             ) : (
-              <Panel
-                title="Layers"
-                actions={<ToolButton label="Add layer" icon={<Plus size={20} />} />}
-              >
-                <p className="rm-empty-hint">Layer 1 (Drawing)</p>
-              </Panel>
+              <LayersPanel
+                project={project}
+                activeLayerId={activeLayerId}
+                onSelectLayer={onSelectLayer}
+                onCommand={onCommand}
+              />
             )}
           </aside>
         ) : null}

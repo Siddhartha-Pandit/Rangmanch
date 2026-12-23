@@ -65,6 +65,34 @@ export const updateLayerCommandSchema = z.object({
   })
 })
 
+export const duplicateLayerCommandSchema = z.object({
+  type: z.literal('layer.duplicate'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    layerId: uuidSchema,
+    newLayerId: uuidSchema.optional()
+  })
+})
+
+export const mergeLayersCommandSchema = z.object({
+  type: z.literal('layer.merge'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    sourceLayerId: uuidSchema,
+    targetLayerId: uuidSchema
+  })
+})
+
+export const groupLayersCommandSchema = z.object({
+  type: z.literal('layer.group'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    groupId: uuidSchema.optional(),
+    name: z.string().min(1).max(120).default('Group'),
+    layerIds: z.array(uuidSchema).min(1)
+  })
+})
+
 export const updateProjectCommandSchema = z.object({
   type: z.literal('project.update'),
   source: commandSourceSchema.optional(),
@@ -120,6 +148,9 @@ export const commandSchema = z.discriminatedUnion('type', [
   renameLayerCommandSchema,
   reorderLayerCommandSchema,
   updateLayerCommandSchema,
+  duplicateLayerCommandSchema,
+  mergeLayersCommandSchema,
+  groupLayersCommandSchema,
   updateProjectCommandSchema,
   addStrokeCommandSchema,
   eraseStrokeCommandSchema,

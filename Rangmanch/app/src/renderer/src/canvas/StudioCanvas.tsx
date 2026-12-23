@@ -64,11 +64,21 @@ export function StudioCanvas({
 
   const committedStrokes = useMemo<RenderStroke[]>(() => {
     const result: RenderStroke[] = []
-    for (const layerId of project.layerOrder) {
+    for (let i = 0; i < project.layerOrder.length; i++) {
+      const layerId = project.layerOrder[i]!
       const layer = project.layers[layerId]
       if (!layer || !layer.visible || layer.type !== 'drawing') {
         continue
       }
+      const parentGroup = layer.parentId ? project.layers[layer.parentId] : undefined
+      if (parentGroup && !parentGroup.visible) {
+        continue
+      }
+      // Clipped layer requires a visible base layer below it
+      if (layer.clipped && i === 0) {
+        continue
+      }
+      const effectiveOpacity = layer.opacity * (parentGroup ? parentGroup.opacity : 1)
       const cel = Object.values(project.cels).find((c) => c.layerId === layerId)
       if (!cel) {
         continue
@@ -83,7 +93,7 @@ export function StudioCanvas({
           mode: action.type,
           color: action.color,
           size: action.size,
-          opacity: action.opacity * layer.opacity,
+          opacity: action.opacity * effectiveOpacity,
           points
         })
       }

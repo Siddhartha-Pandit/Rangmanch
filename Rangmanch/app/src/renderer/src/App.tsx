@@ -26,6 +26,7 @@ export function App(): JSX.Element {
   const recentColors = useProjectStore((s) => s.recentColors)
   const savedSwatches = useProjectStore((s) => s.savedSwatches)
   const setBrushColor = useProjectStore((s) => s.setBrushColor)
+  const setActiveLayerId = useProjectStore((s) => s.setActiveLayerId)
   const saveSwatch = useProjectStore((s) => s.saveSwatch)
   const setBrushSize = useProjectStore((s) => s.setBrushSize)
   const setBrushOpacity = useProjectStore((s) => s.setBrushOpacity)
@@ -87,6 +88,8 @@ export function App(): JSX.Element {
         canRedo={canRedo}
         isDirty={isDirty}
         onSave={(forceSaveAs) => void saveCurrentProject(forceSaveAs)}
+        onSelectLayer={setActiveLayerId}
+        onCommand={dispatchCommand}
         onChangeColor={setBrushColor}
         onSaveSwatch={saveSwatch}
         onChangeBrushSize={setBrushSize}

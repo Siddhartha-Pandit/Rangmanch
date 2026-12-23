@@ -35,8 +35,8 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 22 | Deploy | Not started | |
 
 ## Tasks for the current step
-- [ ] 8.1 Add `layer.duplicate`, `layer.merge`, and `layer.group` commands in `CommandProcessor` (blocking merging media into drawing layer) + unit tests
-- [ ] 8.2 Support layer opacity, blend mode, clipping, and group hierarchy in `WebGLCanvas` / `StudioCanvas`
+- [x] 8.1 Add `layer.duplicate`, `layer.merge`, and `layer.group` commands in `CommandProcessor` (blocking merging media into drawing layer) + unit tests
+- [x] 8.2 Support layer opacity, blend mode, clipping, and group hierarchy in `WebGLCanvas` / `StudioCanvas`
 - [ ] 8.3 Build `LayersPanel` UI (blend mode, opacity, list with type icon, name edit, hide, lock, clip, drag reorder, add, group, duplicate, delete) and E2E test
 
 ## Waiting for the user

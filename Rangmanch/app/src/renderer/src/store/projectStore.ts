@@ -49,6 +49,7 @@ interface ProjectStoreState {
   canUndo: () => boolean
   canRedo: () => boolean
   setBrushColor: (color: string) => void
+  setActiveLayerId: (layerId: string) => void
   setBrushSize: (size: number) => void
   setBrushOpacity: (opacity: number) => void
   setEraserSize: (size: number) => void
@@ -163,6 +164,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       brushColor: color,
       recentColors: [color, ...state.recentColors.filter((c) => c !== color)].slice(0, 12)
     })),
+
+  setActiveLayerId: (layerId) => set({ activeLayerId: layerId }),
 
   setBrushSize: (size) => set({ brushSize: Math.min(1000, Math.max(1, Math.round(size))) }),
 
