@@ -105,6 +105,12 @@ test('Start screen, New project presets, and Studio shell in light and dark them
         await expect(window.getByTestId('layer-row-Layer 2 copy')).toBeVisible()
         await window.getByTestId('delete-layer-btn').click()
         await expect(window.getByTestId('layer-row-Layer 2 copy')).not.toBeVisible()
+
+        // Test view zoom and fit view
+        await window.getByTestId('zoom-in-btn').click()
+        await expect(window.getByTestId('zoom-readout')).toHaveText('125%')
+        await window.getByTestId('fit-view-btn').click()
+        await expect(window.getByTestId('zoom-readout')).toHaveText('100%')
       }
 
       await window.getByTestId('home-btn').click()

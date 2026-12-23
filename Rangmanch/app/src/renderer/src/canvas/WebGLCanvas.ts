@@ -1,11 +1,18 @@
+import { computeFloodFill } from '../../../shared/fill'
 import type { StrokePoint } from '../../../shared/schema'
 
 export interface RenderStroke {
-  mode?: 'stroke' | 'erase'
+  mode: 'stroke' | 'erase' | 'fill'
   color: string
   size: number
   opacity: number
   points: StrokePoint[]
+  fill?: {
+    x: number
+    y: number
+    tolerance: number
+    gapSize: number
+  }
 }
 
 const VERTEX_SHADER_SRC = `#version 300 es
@@ -27,6 +34,27 @@ out vec4 outColor;
 
 void main() {
   outColor = u_color;
+}
+`
+
+const TEX_VERTEX_SHADER_SRC = `#version 300 es
+precision highp float;
+in vec2 a_pos;
+in vec2 a_uv;
+out vec2 v_uv;
+void main() {
+  v_uv = a_uv;
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}
+`
+
+const TEX_FRAGMENT_SHADER_SRC = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_tex;
+out vec4 outColor;
+void main() {
+  outColor = texture(u_tex, v_uv);
 }
 `
 
@@ -113,6 +141,12 @@ export class WebGLCanvas {
   private readonly resolutionLoc: WebGLUniformLocation | null = null
   private readonly colorLoc: WebGLUniformLocation | null = null
   private readonly buffer: WebGLBuffer | null = null
+  private readonly texProgram: WebGLProgram | null = null
+  private readonly texPosLoc: number = -1
+  private readonly texUvLoc: number = -1
+  private readonly texLoc: WebGLUniformLocation | null = null
+  private readonly texBuffer: WebGLBuffer | null = null
+  private readonly fillTexture: WebGLTexture | null = null
 
   constructor(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', {
@@ -149,6 +183,25 @@ export class WebGLCanvas {
     this.resolutionLoc = gl.getUniformLocation(program, 'u_resolution')
     this.colorLoc = gl.getUniformLocation(program, 'u_color')
     this.buffer = gl.createBuffer()
+
+    const tvs = this.compileShader(gl, gl.VERTEX_SHADER, TEX_VERTEX_SHADER_SRC)
+    const tfs = this.compileShader(gl, gl.FRAGMENT_SHADER, TEX_FRAGMENT_SHADER_SRC)
+    if (tvs && tfs) {
+      const tp = gl.createProgram()
+      if (tp) {
+        gl.attachShader(tp, tvs)
+        gl.attachShader(tp, tfs)
+        gl.linkProgram(tp)
+        if (gl.getProgramParameter(tp, gl.LINK_STATUS)) {
+          this.texProgram = tp
+          this.texPosLoc = gl.getAttribLocation(tp, 'a_pos')
+          this.texUvLoc = gl.getAttribLocation(tp, 'a_uv')
+          this.texLoc = gl.getUniformLocation(tp, 'u_tex')
+          this.texBuffer = gl.createBuffer()
+          this.fillTexture = gl.createTexture()
+        }
+      }
+    }
 
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
@@ -198,6 +251,16 @@ export class WebGLCanvas {
     gl.vertexAttribPointer(this.positionLoc, 2, gl.FLOAT, false, 0, 0)
 
     for (const stroke of strokes) {
+      if (stroke.mode === 'fill' && stroke.fill) {
+        this.renderFillAction(canvasWidth, canvasHeight, stroke)
+        gl.useProgram(this.program)
+        gl.uniform2f(this.resolutionLoc, canvasWidth, canvasHeight)
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
+        gl.enableVertexAttribArray(this.positionLoc)
+        gl.vertexAttribPointer(this.positionLoc, 2, gl.FLOAT, false, 0, 0)
+        continue
+      }
+
       const verts = buildStrokeTriangles(stroke.points, stroke.size)
       if (verts.length === 0) {
         continue
@@ -218,6 +281,127 @@ export class WebGLCanvas {
       gl.bufferData(gl.ARRAY_BUFFER, verts, gl.DYNAMIC_DRAW)
       gl.drawArrays(gl.TRIANGLES, 0, verts.length / 2)
     }
+  }
+
+  private renderFillAction(
+    canvasWidth: number,
+    canvasHeight: number,
+    action: RenderStroke
+  ): void {
+    const gl = this.gl
+    if (
+      !gl ||
+      !this.texProgram ||
+      !this.texBuffer ||
+      !this.fillTexture ||
+      !action.fill
+    ) {
+      return
+    }
+    const w = gl.canvas.width
+    const h = gl.canvas.height
+    const pixels = new Uint8Array(w * h * 4)
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+
+    // Flip Y from WebGL bottom-left to top-left for computeFloodFill
+    const flipped = new Uint8ClampedArray(w * h * 4)
+    for (let y = 0; y < h; y++) {
+      const srcRow = (h - 1 - y) * w * 4
+      const dstRow = y * w * 4
+      flipped.set(pixels.subarray(srcRow, srcRow + w * 4), dstRow)
+    }
+
+    const sx = (action.fill.x / Math.max(1, canvasWidth)) * w
+    const sy = (action.fill.y / Math.max(1, canvasHeight)) * h
+    const result = computeFloodFill({
+      width: w,
+      height: h,
+      rgba: flipped,
+      startX: sx,
+      startY: sy,
+      tolerance: action.fill.tolerance,
+      gapSize: action.fill.gapSize
+    })
+    if (result.pixelCount === 0) return
+
+    const [rf, gf, bf, af] = parseHexRgba(action.color, action.opacity)
+    const rByte = Math.round(rf * 255)
+    const gByte = Math.round(gf * 255)
+    const bByte = Math.round(bf * 255)
+    const aByte = Math.round(af * 255)
+
+    const outRgba = new Uint8Array(w * h * 4)
+    for (let i = 0; i < w * h; i++) {
+      if (result.mask[i] === 1) {
+        const p = i * 4
+        outRgba[p] = rByte
+        outRgba[p + 1] = gByte
+        outRgba[p + 2] = bByte
+        outRgba[p + 3] = aByte
+      }
+    }
+
+    gl.bindTexture(gl.TEXTURE_2D, this.fillTexture)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, outRgba)
+
+    gl.useProgram(this.texProgram)
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+    const quad = new Float32Array([
+      -1, -1, 0, 1,
+      1, -1, 1, 1,
+      -1, 1, 0, 0,
+      -1, 1, 0, 0,
+      1, -1, 1, 1,
+      1, 1, 1, 0
+    ])
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.texBuffer)
+    gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW)
+    gl.enableVertexAttribArray(this.texPosLoc)
+    gl.vertexAttribPointer(this.texPosLoc, 2, gl.FLOAT, false, 16, 0)
+    gl.enableVertexAttribArray(this.texUvLoc)
+    gl.vertexAttribPointer(this.texUvLoc, 2, gl.FLOAT, false, 16, 8)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.fillTexture)
+    gl.uniform1i(this.texLoc, 0)
+    gl.drawArrays(gl.TRIANGLES, 0, 6)
+  }
+
+  checkFillHitsBoundary(
+    canvasWidth: number,
+    canvasHeight: number,
+    x: number,
+    y: number,
+    tolerance: number,
+    gapSize: number
+  ): boolean {
+    const gl = this.gl
+    if (!gl) return false
+    const w = gl.canvas.width
+    const h = gl.canvas.height
+    const pixels = new Uint8Array(w * h * 4)
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+
+    const flipped = new Uint8ClampedArray(w * h * 4)
+    for (let row = 0; row < h; row++) {
+      const srcRow = (h - 1 - row) * w * 4
+      const dstRow = row * w * 4
+      flipped.set(pixels.subarray(srcRow, srcRow + w * 4), dstRow)
+    }
+
+    const res = computeFloodFill({
+      width: w,
+      height: h,
+      rgba: flipped,
+      startX: (x / Math.max(1, canvasWidth)) * w,
+      startY: (y / Math.max(1, canvasHeight)) * h,
+      tolerance,
+      gapSize
+    })
+    return res.hitBoundary
   }
 
   pickColorAt(normalizedX: number, normalizedY: number): string | null {

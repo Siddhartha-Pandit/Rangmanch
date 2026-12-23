@@ -1,18 +1,35 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type PointerEvent } from 'react'
 import type { Project, StrokePoint } from '../../../shared/schema'
+import type { SelectionShape } from '../../../shared/selection'
 import { WebGLCanvas, type RenderStroke } from './WebGLCanvas'
+
+export type SelectionToolMode = 'rectangle' | 'ellipse' | 'lasso'
 
 export interface StudioCanvasProps {
   project: Project
   activeLayerId: string
   activeTool: string
+  selectionMode: SelectionToolMode
+  selectionShape: SelectionShape | null
   eraserMode: 'partial' | 'whole'
   brushColor: string
   toolSize: number
   toolOpacity: number
+  fillGapSize: number
+  viewZoom: number
+  viewPanX: number
+  viewPanY: number
+  viewRotationDeg: number
+  onChangeSelectionShape: (shape: SelectionShape | null) => void
   onCommitStroke: (celId: string, points: StrokePoint[]) => { ok: boolean; error?: string }
   onCommitErase: (celId: string, points: StrokePoint[]) => { ok: boolean; error?: string }
   onRemoveStroke: (celId: string, actionId: string) => { ok: boolean; error?: string }
+  onCommitFill: (
+    celId: string,
+    x: number,
+    y: number,
+    needsConfirm: boolean
+  ) => void
   onPickColor?: (hex: string) => void
   onDrawBlocked?: (message: string) => void
 }
@@ -40,19 +57,30 @@ export function StudioCanvas({
   project,
   activeLayerId,
   activeTool,
+  selectionMode,
+  selectionShape,
   eraserMode,
   brushColor,
   toolSize,
   toolOpacity,
+  fillGapSize,
+  viewZoom,
+  viewPanX,
+  viewPanY,
+  viewRotationDeg,
+  onChangeSelectionShape,
   onCommitStroke,
   onCommitErase,
   onRemoveStroke,
+  onCommitFill,
   onPickColor,
   onDrawBlocked
 }: StudioCanvasProps): JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const rendererRef = useRef<WebGLCanvas | null>(null)
   const activePointsRef = useRef<StrokePoint[]>([])
+  const selectionStartRef = useRef<{ x: number; y: number } | null>(null)
+  const lassoPointsRef = useRef<Array<{ x: number; y: number }>>([])
   const strokeStartMsRef = useRef<number>(0)
   const [isDrawing, setIsDrawing] = useState(false)
   const [liveVersion, setLiveVersion] = useState(0)
@@ -74,7 +102,6 @@ export function StudioCanvas({
       if (parentGroup && !parentGroup.visible) {
         continue
       }
-      // Clipped layer requires a visible base layer below it
       if (layer.clipped && i === 0) {
         continue
       }
@@ -85,8 +112,22 @@ export function StudioCanvas({
       }
       for (const actionId of cel.actionIds) {
         const action = project.actions[actionId]
-        const points = project.strokePoints[actionId]
-        if (!action || !points || (action.type !== 'stroke' && action.type !== 'erase')) {
+        const points = project.strokePoints[actionId] ?? []
+        if (!action) {
+          continue
+        }
+        if (action.type === 'fill' && action.fill) {
+          result.push({
+            mode: 'fill',
+            color: action.color,
+            size: 1,
+            opacity: action.opacity * effectiveOpacity,
+            points: [],
+            fill: action.fill
+          })
+          continue
+        }
+        if (action.type !== 'stroke' && action.type !== 'erase') {
           continue
         }
         result.push({
@@ -204,6 +245,35 @@ export function StudioCanvas({
       return
     }
 
+    if (activeTool === 'fill' && activeCelId) {
+      const activeLayer = project.layers[activeLayerId]
+      if (!activeLayer || activeLayer.locked || !activeLayer.visible) {
+        onDrawBlocked?.('Unlock or show this layer to draw')
+        return
+      }
+      const pt = toCanvasPoint(e)
+      const hitBoundary =
+        rendererRef.current?.checkFillHitsBoundary(
+          project.width,
+          project.height,
+          pt.x,
+          pt.y,
+          32,
+          fillGapSize
+        ) ?? false
+      onCommitFill(activeCelId, pt.x, pt.y, hitBoundary)
+      return
+    }
+
+    if (activeTool === 'selection') {
+      const pt = toCanvasPoint(e)
+      e.currentTarget.setPointerCapture(e.pointerId)
+      selectionStartRef.current = { x: pt.x, y: pt.y }
+      lassoPointsRef.current = [{ x: pt.x, y: pt.y }]
+      setIsDrawing(true)
+      return
+    }
+
     if ((activeTool !== 'brush' && activeTool !== 'eraser') || !activeCelId) {
       return
     }
@@ -233,6 +303,32 @@ export function StudioCanvas({
       return
     }
     const pt = toCanvasPoint(e)
+    if (activeTool === 'selection' && selectionStartRef.current) {
+      const start = selectionStartRef.current
+      if (selectionMode === 'rectangle') {
+        onChangeSelectionShape({
+          kind: 'rectangle',
+          x: Math.min(start.x, pt.x),
+          y: Math.min(start.y, pt.y),
+          width: Math.abs(pt.x - start.x),
+          height: Math.abs(pt.y - start.y)
+        })
+      } else if (selectionMode === 'ellipse') {
+        onChangeSelectionShape({
+          kind: 'ellipse',
+          cx: (start.x + pt.x) / 2,
+          cy: (start.y + pt.y) / 2,
+          rx: Math.max(1, Math.abs(pt.x - start.x) / 2),
+          ry: Math.max(1, Math.abs(pt.y - start.y) / 2)
+        })
+      } else {
+        lassoPointsRef.current.push({ x: pt.x, y: pt.y })
+        if (lassoPointsRef.current.length >= 3) {
+          onChangeSelectionShape({ kind: 'lasso', points: [...lassoPointsRef.current] })
+        }
+      }
+      return
+    }
     if (activeTool === 'eraser' && eraserMode === 'whole') {
       eraseWholeStrokeAt(pt)
       return
@@ -243,6 +339,12 @@ export function StudioCanvas({
 
   const finishStroke = (): void => {
     if (!isDrawing) {
+      return
+    }
+    if (activeTool === 'selection') {
+      selectionStartRef.current = null
+      lassoPointsRef.current = []
+      setIsDrawing(false)
       return
     }
     if (activeTool === 'eraser' && eraserMode === 'whole') {
@@ -266,25 +368,86 @@ export function StudioCanvas({
   }
 
   return (
-    <canvas
-      ref={canvasRef}
-      data-testid="studio-canvas"
-      width={Math.min(project.width, 1920)}
-      height={Math.min(project.height, 1920)}
+    <div
       style={{
+        position: 'relative',
         maxWidth: '100%',
         maxHeight: '100%',
         aspectRatio: `${project.width} / ${project.height}`,
-        background: project.background ?? 'transparent',
-        border: '1px solid var(--rm-border)',
-        borderRadius: '2px',
-        touchAction: 'none',
-        cursor: activeTool === 'brush' || activeTool === 'eraser' ? 'crosshair' : 'pointer'
+        transform: `translate(${viewPanX}px, ${viewPanY}px) scale(${viewZoom}) rotate(${viewRotationDeg}deg)`,
+        transformOrigin: 'center center'
       }}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={finishStroke}
-      onPointerCancel={finishStroke}
-    />
+    >
+      <canvas
+        ref={canvasRef}
+        data-testid="studio-canvas"
+        width={Math.min(project.width, 1920)}
+        height={Math.min(project.height, 1920)}
+        style={{
+          width: '100%',
+          height: '100%',
+          display: 'block',
+          background: project.background ?? 'transparent',
+          border: '1px solid var(--rm-border)',
+          borderRadius: '2px',
+          touchAction: 'none',
+          cursor:
+            activeTool === 'brush' || activeTool === 'eraser' || activeTool === 'selection'
+              ? 'crosshair'
+              : 'pointer'
+        }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={finishStroke}
+        onPointerCancel={finishStroke}
+      />
+
+      {selectionShape ? (
+        <svg
+          viewBox={`0 0 ${project.width} ${project.height}`}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none'
+          }}
+        >
+          {selectionShape.kind === 'rectangle' ? (
+            <rect
+              x={selectionShape.x}
+              y={selectionShape.y}
+              width={selectionShape.width}
+              height={selectionShape.height}
+              fill="rgba(31, 78, 154, 0.1)"
+              stroke="#1F4E9A"
+              strokeWidth={Math.max(2, project.width / 400)}
+              strokeDasharray="8 6"
+            />
+          ) : null}
+          {selectionShape.kind === 'ellipse' ? (
+            <ellipse
+              cx={selectionShape.cx}
+              cy={selectionShape.cy}
+              rx={selectionShape.rx}
+              ry={selectionShape.ry}
+              fill="rgba(31, 78, 154, 0.1)"
+              stroke="#1F4E9A"
+              strokeWidth={Math.max(2, project.width / 400)}
+              strokeDasharray="8 6"
+            />
+          ) : null}
+          {selectionShape.kind === 'lasso' ? (
+            <polygon
+              points={selectionShape.points.map((p) => `${p.x},${p.y}`).join(' ')}
+              fill="rgba(31, 78, 154, 0.1)"
+              stroke="#1F4E9A"
+              strokeWidth={Math.max(2, project.width / 400)}
+              strokeDasharray="8 6"
+            />
+          ) : null}
+        </svg>
+      ) : null}
+    </div>
   )
 }

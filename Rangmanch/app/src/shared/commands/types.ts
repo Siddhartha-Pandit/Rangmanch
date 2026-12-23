@@ -8,6 +8,7 @@ import {
   uuidSchema
 } from '../schema/primitives'
 import { layerTypeSchema } from '../schema/project'
+import { selectionShapeSchema } from '../selection'
 
 export const commandSourceSchema = z.enum(['user', 'ai']).default('user')
 
@@ -142,6 +143,67 @@ export const removeStrokeCommandSchema = z.object({
   })
 })
 
+export const fillAddCommandSchema = z.object({
+  type: z.literal('fill.add'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionId: uuidSchema.optional(),
+    celId: uuidSchema,
+    color: rgbHexColorSchema,
+    opacity: z.number().min(0.01).max(1),
+    x: z.number().finite(),
+    y: z.number().finite(),
+    tolerance: z.number().min(0).max(255).default(32),
+    gapSize: z.number().min(0).max(100).default(2)
+  })
+})
+
+export const selectionTransformCommandSchema = z.object({
+  type: z.literal('selection.transform'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    shape: selectionShapeSchema,
+    dx: z.number().finite().default(0),
+    dy: z.number().finite().default(0),
+    scaleX: z.number().finite().positive().default(1),
+    scaleY: z.number().finite().positive().default(1),
+    rotationDeg: z.number().finite().default(0),
+    flipX: z.boolean().default(false),
+    flipY: z.boolean().default(false)
+  })
+})
+
+export const selectionDeleteCommandSchema = z.object({
+  type: z.literal('selection.delete'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    shape: selectionShapeSchema
+  })
+})
+
+export const selectionPasteCommandSchema = z.object({
+  type: z.literal('selection.paste'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    strokes: z
+      .array(
+        z.object({
+          brushId: z.string().min(1).default('pen-gel'),
+          color: rgbHexColorSchema,
+          size: z.number().min(1).max(1000),
+          opacity: z.number().min(0.01).max(1),
+          points: z.array(pointSchema).min(1)
+        })
+      )
+      .min(1),
+    dx: z.number().finite().default(16),
+    dy: z.number().finite().default(16)
+  })
+})
+
 export const commandSchema = z.discriminatedUnion('type', [
   addLayerCommandSchema,
   deleteLayerCommandSchema,
@@ -154,7 +216,11 @@ export const commandSchema = z.discriminatedUnion('type', [
   updateProjectCommandSchema,
   addStrokeCommandSchema,
   eraseStrokeCommandSchema,
-  removeStrokeCommandSchema
+  removeStrokeCommandSchema,
+  fillAddCommandSchema,
+  selectionTransformCommandSchema,
+  selectionDeleteCommandSchema,
+  selectionPasteCommandSchema
 ])
 
 export type AppCommand = z.infer<typeof commandSchema>

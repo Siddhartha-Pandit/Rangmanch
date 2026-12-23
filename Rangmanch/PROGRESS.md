@@ -1,9 +1,9 @@
 # Rangmanch: progress
 
 ## Current position
-- **Current step:** 9. Selection and fill
-- **Last finished task:** 8.3 Build `LayersPanel` UI (blend mode, opacity, list with type icon, name edit, hide, lock, clip, drag reorder, add, group, duplicate, delete) and E2E test
-- **Next action:** implement Step 9 (selection shapes, vector stroke split/transform, zoom/pan/rotate view, and gap-closing flood fill)
+- **Current step:** 10. Brush engine
+- **Last finished task:** 9.3 Add canvas view zoom, pan, rotate view, and fit view controls + wire Selection & Fill tools in `StudioCanvas` and `StudioShell`
+- **Next action:** implement Step 10 (brush settings JSON registry, WebGL2 stamp/scatter/jitter/grain/pressure-curve engine, and BrushLibraryPanel with preview strokes)
 - **Last updated:** 2026-12-23
 
 ## Steps
@@ -19,8 +19,8 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 6 | Basic tools | Done | `npm run typecheck`, `npm run build`, `npm test` (15/15), `npm run test:e2e` (1/1) |
 | 7 | Save and open | Done | `npm run typecheck`, `npm run build`, `npm test` (18/18), `npm run test:e2e` (1/1) |
 | 8 | Layers | Done | `npm run typecheck`, `npm run build`, `npm test` (20/20), `npm run test:e2e` (1/1) |
-| 9 | Selection and fill | In progress | |
-| 10 | Brush engine | Not started | |
+| 9 | Selection and fill | Done | `npm run typecheck`, `npm run build`, `npm test` (23/23), `npm run test:e2e` (1/1) |
+| 10 | Brush engine | In progress | |
 | 11 | Brush sets | Not started | |
 | 12 | Media import | Not started | |
 | 13 | Timeline | Not started | |
@@ -35,9 +35,9 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 22 | Deploy | Not started | |
 
 ## Tasks for the current step
-- [ ] 9.1 Add vector selection geometry (lasso, freehand, rectangle, ellipse), stroke splitting at selection edge, and `selection.transform` / `selection.delete` / `selection.paste` commands + unit tests
-- [ ] 9.2 Add `fill.add` command with gap-closing flood fill and open-area confirmation, plus WebGL/2D fill rendering
-- [ ] 9.3 Add canvas view zoom, pan, rotate view, and fit view controls + wire Selection & Fill tools in `StudioCanvas` and `StudioShell`
+- [x] 9.1 Add vector selection geometry (lasso, freehand, rectangle, ellipse), stroke splitting at selection edge, and `selection.transform` / `selection.delete` / `selection.paste` commands + unit tests
+- [x] 9.2 Add `fill.add` command with gap-closing flood fill and open-area confirmation, plus WebGL/2D fill rendering
+- [x] 9.3 Add canvas view zoom, pan, rotate view, and fit view controls + wire Selection & Fill tools in `StudioCanvas` and `StudioShell`
 
 ## Waiting for the user
 None.

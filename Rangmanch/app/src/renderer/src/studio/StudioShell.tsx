@@ -17,17 +17,21 @@ import {
   Plus,
   Redo2,
   Repeat,
+  RotateCw,
   Save,
   Sun,
+  Trash2,
   Undo2,
-  ZoomIn
+  ZoomIn,
+  ZoomOut
 } from 'lucide-react'
 import { useEffect, useState, type JSX } from 'react'
 import type { Project, StrokePoint } from '../../../shared/schema'
-import { StudioCanvas } from '../canvas/StudioCanvas'
+import type { SelectionShape } from '../../../shared/selection'
+import { StudioCanvas, type SelectionToolMode } from '../canvas/StudioCanvas'
 import { ColorPickerPanel } from '../components/ColorPickerPanel'
 import { LayersPanel } from '../components/LayersPanel'
-import { Button, Panel, SliderWithInput, ToolButton } from '../components/ui'
+import { Button, Dialog, Panel, SliderWithInput, ToolButton } from '../components/ui'
 import type { ThemeMode } from '../theme/tokens'
 import './StudioShell.css'
 
@@ -116,6 +120,28 @@ export function StudioShell({
   const [rightOpen, setRightOpen] = useState(true)
   const [timelineOpen, setTimelineOpen] = useState(true)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
+  const [selectionMode, setSelectionMode] = useState<SelectionToolMode>('rectangle')
+  const [selectionShape, setSelectionShape] = useState<SelectionShape | null>(null)
+  const [fillGapSize, setFillGapSize] = useState(4)
+  const [pendingOpenFill, setPendingOpenFill] = useState<{
+    celId: string
+    x: number
+    y: number
+  } | null>(null)
+  const [viewZoom, setViewZoom] = useState(1)
+  const [viewPanX, setViewPanX] = useState(0)
+  const [viewPanY, setViewPanY] = useState(0)
+  const [viewRotationDeg, setViewRotationDeg] = useState(0)
+
+  const activeCelId =
+    Object.values(project.cels).find((c) => c.layerId === activeLayerId)?.id ?? null
+
+  const fitView = (): void => {
+    setViewZoom(1)
+    setViewPanX(0)
+    setViewPanY(0)
+    setViewRotationDeg(0)
+  }
 
   const isEraser = activeTool === 'eraser'
   const currentSize = isEraser ? eraserSize : brushSize
@@ -141,6 +167,12 @@ export function StudioShell({
         setActiveTool('brush')
       } else if (e.key.toLowerCase() === 'e') {
         setActiveTool('eraser')
+      } else if (e.key.toLowerCase() === 'g') {
+        setActiveTool('fill')
+      } else if (e.key.toLowerCase() === 'l') {
+        setActiveTool('selection')
+      } else if (e.key === '0') {
+        fitView()
       }
     }
     window.addEventListener('keydown', handleKeyDown)
@@ -179,8 +211,34 @@ export function StudioShell({
         </div>
 
         <div className="rm-topbar-group">
-          <ToolButton label="Zoom" icon={<ZoomIn size={20} />} />
-          <ToolButton label="Fit view" shortcut="0" icon={<Maximize2 size={20} />} />
+          <ToolButton
+            label="Zoom out"
+            data-testid="zoom-out-btn"
+            icon={<ZoomOut size={20} />}
+            onClick={() => setViewZoom((z) => Math.max(0.25, Number((z - 0.25).toFixed(2))))}
+          />
+          <span className="rm-empty-hint rm-tabular" data-testid="zoom-readout">
+            {Math.round(viewZoom * 100)}%
+          </span>
+          <ToolButton
+            label="Zoom in"
+            data-testid="zoom-in-btn"
+            icon={<ZoomIn size={20} />}
+            onClick={() => setViewZoom((z) => Math.min(4, Number((z + 0.25).toFixed(2))))}
+          />
+          <ToolButton
+            label="Rotate view"
+            data-testid="rotate-view-btn"
+            icon={<RotateCw size={20} />}
+            onClick={() => setViewRotationDeg((r) => (r + 15) % 360)}
+          />
+          <ToolButton
+            label="Fit view"
+            shortcut="0"
+            data-testid="fit-view-btn"
+            icon={<Maximize2 size={20} />}
+            onClick={fitView}
+          />
           <Button variant="secondary">
             <FolderUp size={20} />
             Import
@@ -247,6 +305,7 @@ export function StudioShell({
             <ToolButton
               label="Fill"
               shortcut="G"
+              data-testid="tool-fill"
               active={activeTool === 'fill'}
               icon={<PaintBucket size={20} />}
               onClick={() => setActiveTool('fill')}
@@ -254,6 +313,7 @@ export function StudioShell({
             <ToolButton
               label="Selection"
               shortcut="L"
+              data-testid="tool-selection"
               active={activeTool === 'selection'}
               icon={<Lasso size={20} />}
               onClick={() => setActiveTool('selection')}
@@ -310,6 +370,79 @@ export function StudioShell({
                 </Button>
               </div>
             ) : null}
+            {activeTool === 'fill' ? (
+              <SliderWithInput
+                label="Gap close"
+                value={fillGapSize}
+                min={0}
+                max={32}
+                unit="px"
+                onChange={setFillGapSize}
+              />
+            ) : null}
+            {activeTool === 'selection' ? (
+              <div className="rm-topbar-group" role="group" aria-label="Selection controls">
+                <Button
+                  variant={selectionMode === 'rectangle' ? 'primary' : 'secondary'}
+                  onClick={() => setSelectionMode('rectangle')}
+                >
+                  Rect
+                </Button>
+                <Button
+                  variant={selectionMode === 'ellipse' ? 'primary' : 'secondary'}
+                  onClick={() => setSelectionMode('ellipse')}
+                >
+                  Ellipse
+                </Button>
+                <Button
+                  variant={selectionMode === 'lasso' ? 'primary' : 'secondary'}
+                  onClick={() => setSelectionMode('lasso')}
+                >
+                  Lasso
+                </Button>
+                {selectionShape && activeCelId ? (
+                  <>
+                    <Button
+                      variant="secondary"
+                      onClick={() =>
+                        onCommand({
+                          type: 'selection.transform',
+                          payload: { celId: activeCelId, shape: selectionShape, flipX: true }
+                        })
+                      }
+                    >
+                      Flip H
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() =>
+                        onCommand({
+                          type: 'selection.transform',
+                          payload: {
+                            celId: activeCelId,
+                            shape: selectionShape,
+                            rotationDeg: 15
+                          }
+                        })
+                      }
+                    >
+                      Rotate 15°
+                    </Button>
+                    <ToolButton
+                      label="Delete selection"
+                      icon={<Trash2 size={18} />}
+                      onClick={() => {
+                        onCommand({
+                          type: 'selection.delete',
+                          payload: { celId: activeCelId, shape: selectionShape }
+                        })
+                        setSelectionShape(null)
+                      }}
+                    />
+                  </>
+                ) : null}
+              </div>
+            ) : null}
             <span className="rm-empty-hint rm-tabular" data-testid="studio-stage-info">
               {project.name} · {project.width} × {project.height} ·{' '}
               {Object.keys(project.actions).length} strokes
@@ -326,10 +459,18 @@ export function StudioShell({
               project={project}
               activeLayerId={activeLayerId}
               activeTool={activeTool}
+              selectionMode={selectionMode}
+              selectionShape={selectionShape}
               eraserMode={eraserMode}
               brushColor={brushColor}
               toolSize={currentSize}
               toolOpacity={currentOpacity}
+              fillGapSize={fillGapSize}
+              viewZoom={viewZoom}
+              viewPanX={viewPanX}
+              viewPanY={viewPanY}
+              viewRotationDeg={viewRotationDeg}
+              onChangeSelectionShape={setSelectionShape}
               onCommitStroke={(celId, points) =>
                 onCommitStroke(celId, brushSize, brushOpacity, points)
               }
@@ -337,6 +478,24 @@ export function StudioShell({
                 onCommitErase(celId, eraserSize, eraserOpacity, points)
               }
               onRemoveStroke={onRemoveStroke}
+              onCommitFill={(celId, x, y, needsConfirm) => {
+                if (needsConfirm) {
+                  setPendingOpenFill({ celId, x, y })
+                } else {
+                  onCommand({
+                    type: 'fill.add',
+                    payload: {
+                      celId,
+                      color: brushColor,
+                      opacity: brushOpacity / 100,
+                      x,
+                      y,
+                      tolerance: 32,
+                      gapSize: fillGapSize
+                    }
+                  })
+                }
+              }}
               onPickColor={(hex) => {
                 onChangeColor(hex)
                 setActiveTool('brush')
@@ -345,6 +504,45 @@ export function StudioShell({
             />
           </div>
         </main>
+
+        <Dialog
+          open={Boolean(pendingOpenFill)}
+          title="Fill open area?"
+          onClose={() => setPendingOpenFill(null)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setPendingOpenFill(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  if (pendingOpenFill) {
+                    onCommand({
+                      type: 'fill.add',
+                      payload: {
+                        celId: pendingOpenFill.celId,
+                        color: brushColor,
+                        opacity: brushOpacity / 100,
+                        x: pendingOpenFill.x,
+                        y: pendingOpenFill.y,
+                        tolerance: 32,
+                        gapSize: fillGapSize
+                      }
+                    })
+                  }
+                  setPendingOpenFill(null)
+                }}
+              >
+                Fill canvas
+              </Button>
+            </>
+          }
+        >
+          <p style={{ margin: 0 }}>
+            This area is not enclosed and will fill to the canvas edge. Continue?
+          </p>
+        </Dialog>
 
         {rightOpen ? (
           <aside className="rm-right-col" data-testid="studio-right-col">

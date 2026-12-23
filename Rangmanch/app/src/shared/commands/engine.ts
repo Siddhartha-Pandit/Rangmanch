@@ -7,6 +7,7 @@ import {
   type Project,
   type StrokePoint
 } from '../schema'
+import { splitStrokeBySelection, transformStrokePoints } from '../selection'
 import { commandSchema, type AppCommand } from './types'
 
 function newId(): string {
@@ -674,6 +675,214 @@ export class CommandProcessor {
                 ...cel,
                 actionIds: cel.actionIds.filter((id) => id !== actionId)
               }
+            },
+            actions: nextActions,
+            strokePoints: nextStrokePoints,
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'fill.add': {
+        const cel = current.cels[command.payload.celId]
+        if (!cel) {
+          return { ok: false, error: `Cel "${command.payload.celId}" not found` }
+        }
+        const layer = current.layers[cel.layerId]
+        if (!layer || layer.type !== 'drawing') {
+          return { ok: false, error: 'Fill requires an active drawing layer' }
+        }
+        if (layer.locked || !layer.visible) {
+          return { ok: false, error: 'Unlock or show this layer to draw' }
+        }
+
+        const actionId = command.payload.actionId ?? newId()
+        const action: DrawingAction = {
+          id: actionId,
+          type: 'fill',
+          color: command.payload.color,
+          size: 1,
+          opacity: command.payload.opacity,
+          seed: 0,
+          transform: { ...DEFAULT_TRANSFORM },
+          source: command.source ?? 'user',
+          pointOffset: 0,
+          pointCount: 0,
+          fill: {
+            x: command.payload.x,
+            y: command.payload.y,
+            tolerance: command.payload.tolerance,
+            gapSize: command.payload.gapSize
+          }
+        }
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: {
+              ...current.cels,
+              [cel.id]: { ...cel, actionIds: [...cel.actionIds, actionId] }
+            },
+            actions: { ...current.actions, [actionId]: action },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'selection.transform':
+      case 'selection.delete': {
+        const cel = current.cels[command.payload.celId]
+        if (!cel) {
+          return { ok: false, error: `Cel "${command.payload.celId}" not found` }
+        }
+        const layer = current.layers[cel.layerId]
+        if (!layer || layer.type !== 'drawing') {
+          return { ok: false, error: 'Selection requires an active drawing layer' }
+        }
+        if (layer.locked || !layer.visible) {
+          return { ok: false, error: 'Unlock or show this layer to draw' }
+        }
+
+        const nextActions = { ...current.actions }
+        const nextStrokePoints = { ...current.strokePoints }
+        const nextActionIds: string[] = []
+        let changed = false
+
+        // Compute shared pivot across all selected points for uniform scale/rotate/flip
+        const selectedPoints: StrokePoint[] = []
+        for (const aid of cel.actionIds) {
+          const act = current.actions[aid]
+          const pts = current.strokePoints[aid]
+          if (!act || !pts || act.type !== 'stroke') continue
+          const split = splitStrokeBySelection(pts, command.payload.shape)
+          for (const seg of split.insideSegments) {
+            selectedPoints.push(...seg)
+          }
+        }
+
+        if (selectedPoints.length === 0) {
+          return { ok: false, error: 'Selection is empty' }
+        }
+
+        let sumX = 0
+        let sumY = 0
+        for (const p of selectedPoints) {
+          sumX += p.x
+          sumY += p.y
+        }
+        const pivotX = sumX / selectedPoints.length
+        const pivotY = sumY / selectedPoints.length
+
+        for (const aid of cel.actionIds) {
+          const act = current.actions[aid]
+          const pts = current.strokePoints[aid]
+          if (!act || !pts || act.type !== 'stroke') {
+            nextActionIds.push(aid)
+            continue
+          }
+
+          const split = splitStrokeBySelection(pts, command.payload.shape)
+          if (split.insideSegments.length === 0) {
+            nextActionIds.push(aid)
+            continue
+          }
+
+          changed = true
+          delete nextActions[aid]
+          delete nextStrokePoints[aid]
+
+          for (const outSeg of split.outsideSegments) {
+            const newIdVal = newId()
+            nextActions[newIdVal] = { ...act, id: newIdVal, pointCount: outSeg.length }
+            nextStrokePoints[newIdVal] = outSeg
+            nextActionIds.push(newIdVal)
+          }
+
+          if (command.type === 'selection.transform') {
+            for (const inSeg of split.insideSegments) {
+              const transformed = transformStrokePoints(inSeg, {
+                dx: command.payload.dx,
+                dy: command.payload.dy,
+                scaleX: command.payload.scaleX,
+                scaleY: command.payload.scaleY,
+                rotationDeg: command.payload.rotationDeg,
+                flipX: command.payload.flipX,
+                flipY: command.payload.flipY,
+                pivotX,
+                pivotY
+              })
+              const newIdVal = newId()
+              nextActions[newIdVal] = { ...act, id: newIdVal, pointCount: transformed.length }
+              nextStrokePoints[newIdVal] = transformed
+              nextActionIds.push(newIdVal)
+            }
+          }
+        }
+
+        if (!changed) {
+          return { ok: false, error: 'Selection is empty' }
+        }
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: { ...current.cels, [cel.id]: { ...cel, actionIds: nextActionIds } },
+            actions: nextActions,
+            strokePoints: nextStrokePoints,
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'selection.paste': {
+        const cel = current.cels[command.payload.celId]
+        if (!cel) {
+          return { ok: false, error: `Cel "${command.payload.celId}" not found` }
+        }
+        const layer = current.layers[cel.layerId]
+        if (!layer || layer.type !== 'drawing') {
+          return { ok: false, error: 'Paste requires an active drawing layer' }
+        }
+        if (layer.locked || !layer.visible) {
+          return { ok: false, error: 'Unlock or show this layer to draw' }
+        }
+
+        const nextActions = { ...current.actions }
+        const nextStrokePoints = { ...current.strokePoints }
+        const pastedIds: string[] = []
+
+        for (const s of command.payload.strokes) {
+          const id = newId()
+          const pts = transformStrokePoints(s.points, {
+            dx: command.payload.dx,
+            dy: command.payload.dy
+          })
+          nextActions[id] = {
+            id,
+            type: 'stroke',
+            brushId: s.brushId,
+            color: s.color,
+            size: s.size,
+            opacity: s.opacity,
+            seed: Math.floor(Math.random() * 2_147_483_647),
+            transform: { ...DEFAULT_TRANSFORM },
+            source: command.source ?? 'user',
+            pointOffset: 0,
+            pointCount: pts.length
+          }
+          nextStrokePoints[id] = pts
+          pastedIds.push(id)
+        }
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: {
+              ...current.cels,
+              [cel.id]: { ...cel, actionIds: [...cel.actionIds, ...pastedIds] }
             },
             actions: nextActions,
             strokePoints: nextStrokePoints,
