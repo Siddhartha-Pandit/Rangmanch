@@ -1,9 +1,9 @@
 # Rangmanch: progress
 
 ## Current position
-- **Current step:** 3. Design and Studio shell
-- **Last finished task:** 2.3 Add unit tests for adding, undoing, and redoing a layer and rejecting bad data
-- **Next action:** split Step 3 (Design and Studio shell) into tasks in `PROGRESS.md` and create the single theme file + shared UI components + Studio shell
+- **Current step:** 4. Start and New project
+- **Last finished task:** 3.3 Build Studio shell and verify Light/Dark themes at 1280x720
+- **Next action:** split Step 4 (Start and New project) into tasks in `PROGRESS.md` and implement the Start screen and New project dialog
 - **Last updated:** 2026-12-23
 
 ## Steps
@@ -13,8 +13,8 @@ Status is one of: Not started, In progress, Done, Blocked.
 | --- | --- | --- | --- |
 | 1 | Project setup | Done | `npm run typecheck`, `npm run build`, `npm test` (1/1), `npm run test:e2e` (1/1) |
 | 2 | Schema and commands | Done | `npm run typecheck`, `npm test` (9/9 passed) |
-| 3 | Design and Studio shell | In progress | |
-| 4 | Start and New project | Not started | |
+| 3 | Design and Studio shell | Done | `npm run typecheck`, `npm run build`, `npm test` (9/9), `npm run test:e2e` (1/1) |
+| 4 | Start and New project | In progress | |
 | 5 | Canvas and first pen | Not started | |
 | 6 | Basic tools | Not started | |
 | 7 | Save and open | Not started | |
@@ -35,9 +35,9 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 22 | Deploy | Not started | |
 
 ## Tasks for the current step
-- [x] 2.1 Define Data Schema types and Zod validators in `src/shared/schema/`
-- [x] 2.2 Implement typed command system and undo/redo history (>= 100 steps) in `src/shared/commands/`
-- [x] 2.3 Add unit tests for adding, undoing, and redoing a layer and rejecting bad data
+- [ ] 4.1 Make `CommandProcessor` sandbox-safe and create presets (`src/shared/presets.ts`) + Zustand project store (`src/renderer/src/store/projectStore.ts`)
+- [ ] 4.2 Build `StartScreen` and `NewProjectDialog` with true-shape preset tiles, aspect lock, fps presets/custom, and background options
+- [ ] 4.3 Wire Start <-> Studio navigation and add unit + Playwright tests verifying every preset creates a project with the right size
 
 ## Waiting for the user
 None.

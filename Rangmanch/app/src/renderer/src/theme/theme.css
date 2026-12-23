@@ -1,0 +1,96 @@
+:root,
+[data-theme='light'] {
+  --rm-primary: #B4233C;
+  --rm-secondary: #1F4E9A;
+  --rm-bg: #F6F5F3;
+  --rm-surface: #FFFFFF;
+  --rm-canvas-surround: #E4E2DE;
+  --rm-border: #DAD7D2;
+  --rm-text: #1E1E22;
+  --rm-muted: #5F5F68;
+  --rm-error: #B3261E;
+  --rm-success: #1E7A46;
+  --rm-on-primary: #FFFFFF;
+  --rm-hover: rgba(30, 30, 34, 0.06);
+  --rm-pressed: rgba(30, 30, 34, 0.12);
+  --rm-backdrop: rgba(16, 16, 18, 0.45);
+}
+
+[data-theme='dark'] {
+  --rm-primary: #F0647A;
+  --rm-secondary: #7FA8EE;
+  --rm-bg: #17171A;
+  --rm-surface: #222227;
+  --rm-canvas-surround: #101012;
+  --rm-border: #3A3A42;
+  --rm-text: #F2F1EF;
+  --rm-muted: #ABA9B2;
+  --rm-error: #FF8A80;
+  --rm-success: #6FD39A;
+  --rm-on-primary: #17171A;
+  --rm-hover: rgba(242, 241, 239, 0.08);
+  --rm-pressed: rgba(242, 241, 239, 0.14);
+  --rm-backdrop: rgba(0, 0, 0, 0.65);
+}
+
+:root {
+  --rm-space-1: 8px;
+  --rm-space-2: 16px;
+  --rm-space-3: 24px;
+  --rm-space-4: 32px;
+  --rm-radius: 8px;
+  --rm-border-width: 1px;
+  --rm-focus-width: 2px;
+
+  --rm-btn-h: 36px;
+  --rm-tool-btn: 40px;
+  --rm-input-h: 32px;
+  --rm-modal-w: 480px;
+  --rm-topbar-h: 48px;
+  --rm-rail-w: 56px;
+  --rm-right-w: 280px;
+  --rm-timeline-h: 220px;
+
+  --rm-font-heading: 'Mukta', sans-serif;
+  --rm-font-body: 'Inter', 'Mukta', sans-serif;
+  --rm-text-screen: 24px;
+  --rm-text-dialog: 18px;
+  --rm-text-panel: 14px;
+  --rm-text-body-dialog: 14px;
+  --rm-text-body-panel: 13px;
+  --rm-text-label: 12px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--rm-bg);
+  color: var(--rm-text);
+  font-family: var(--rm-font-body);
+  font-size: var(--rm-text-body-panel);
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+.rm-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.rm-focus-ring:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: var(--rm-focus-width) solid var(--rm-primary);
+  outline-offset: 2px;
+}

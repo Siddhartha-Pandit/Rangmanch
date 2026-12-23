@@ -1,4 +1,3 @@
-import { randomUUID } from 'crypto'
 import {
   DEFAULT_TRANSFORM,
   validateProject,
@@ -7,6 +6,10 @@ import {
   type Project
 } from '../schema'
 import { commandSchema, type AppCommand } from './types'
+
+function newId(): string {
+  return globalThis.crypto.randomUUID()
+}
 
 export interface CreateProjectOptions {
   name?: string
@@ -18,10 +21,10 @@ export interface CreateProjectOptions {
 
 export function createEmptyProject(options: CreateProjectOptions = {}): Project {
   const now = new Date().toISOString()
-  const projectId = randomUUID()
-  const layerId = randomUUID()
-  const celId = randomUUID()
-  const cameraId = randomUUID()
+  const projectId = newId()
+  const layerId = newId()
+  const celId = newId()
+  const cameraId = newId()
 
   const rawName = options.name?.trim()
   const name = rawName && rawName.length > 0 ? rawName : 'Untitled'
@@ -190,7 +193,7 @@ export class CommandProcessor {
 
     switch (command.type) {
       case 'layer.add': {
-        const layerId = command.payload.id ?? randomUUID()
+        const layerId = command.payload.id ?? newId()
         if (current.layers[layerId]) {
           return { ok: false, error: `Layer "${layerId}" already exists` }
         }
@@ -220,7 +223,7 @@ export class CommandProcessor {
 
         const nextCels = { ...current.cels }
         if (newLayer.type === 'drawing') {
-          const celId = randomUUID()
+          const celId = newId()
           nextCels[celId] = {
             id: celId,
             layerId,
