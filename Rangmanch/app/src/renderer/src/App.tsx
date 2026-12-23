@@ -17,6 +17,7 @@ export function App(): JSX.Element {
   const screen = useProjectStore((s) => s.screen)
   const project = useProjectStore((s) => s.project)
   const activeLayerId = useProjectStore((s) => s.activeLayerId)
+  const activeBrushId = useProjectStore((s) => s.activeBrushId)
   const brushColor = useProjectStore((s) => s.brushColor)
   const brushSize = useProjectStore((s) => s.brushSize)
   const brushOpacity = useProjectStore((s) => s.brushOpacity)
@@ -26,6 +27,7 @@ export function App(): JSX.Element {
   const recentColors = useProjectStore((s) => s.recentColors)
   const savedSwatches = useProjectStore((s) => s.savedSwatches)
   const setBrushColor = useProjectStore((s) => s.setBrushColor)
+  const setActiveBrushId = useProjectStore((s) => s.setActiveBrushId)
   const setActiveLayerId = useProjectStore((s) => s.setActiveLayerId)
   const saveSwatch = useProjectStore((s) => s.saveSwatch)
   const setBrushSize = useProjectStore((s) => s.setBrushSize)
@@ -76,6 +78,7 @@ export function App(): JSX.Element {
         onGoHome={goHome}
         project={project}
         activeLayerId={activeLayerId}
+        activeBrushId={activeBrushId}
         brushColor={brushColor}
         brushSize={brushSize}
         brushOpacity={brushOpacity}
@@ -89,6 +92,7 @@ export function App(): JSX.Element {
         isDirty={isDirty}
         onSave={(forceSaveAs) => void saveCurrentProject(forceSaveAs)}
         onSelectLayer={setActiveLayerId}
+        onSelectBrush={setActiveBrushId}
         onCommand={dispatchCommand}
         onChangeColor={setBrushColor}
         onSaveSwatch={saveSwatch}
@@ -104,7 +108,7 @@ export function App(): JSX.Element {
             type: 'stroke.add',
             payload: {
               celId,
-              brushId: 'pen-gel',
+              brushId: activeBrushId,
               color: brushColor,
               size,
               opacity: opacity / 100,

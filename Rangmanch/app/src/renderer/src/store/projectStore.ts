@@ -31,6 +31,7 @@ interface ProjectStoreState {
   lastSavedAt: string | null
   statusError: string | null
   activeLayerId: string | null
+  activeBrushId: string
   brushColor: string
   brushSize: number
   brushOpacity: number
@@ -49,6 +50,7 @@ interface ProjectStoreState {
   canUndo: () => boolean
   canRedo: () => boolean
   setBrushColor: (color: string) => void
+  setActiveBrushId: (brushId: string) => void
   setActiveLayerId: (layerId: string) => void
   setBrushSize: (size: number) => void
   setBrushOpacity: (opacity: number) => void
@@ -77,6 +79,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   lastSavedAt: null,
   statusError: null,
   activeLayerId: null,
+  activeBrushId: 'pen-gel',
   brushColor: '#B4233C',
   brushSize: 16,
   brushOpacity: 100,
@@ -164,6 +167,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       brushColor: color,
       recentColors: [color, ...state.recentColors.filter((c) => c !== color)].slice(0, 12)
     })),
+
+  setActiveBrushId: (brushId) => set({ activeBrushId: brushId }),
 
   setActiveLayerId: (layerId) => set({ activeLayerId: layerId }),
 

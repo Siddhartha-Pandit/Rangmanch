@@ -9,6 +9,7 @@ export interface StudioCanvasProps {
   project: Project
   activeLayerId: string
   activeTool: string
+  activeBrushId: string
   selectionMode: SelectionToolMode
   selectionShape: SelectionShape | null
   eraserMode: 'partial' | 'whole'
@@ -57,6 +58,7 @@ export function StudioCanvas({
   project,
   activeLayerId,
   activeTool,
+  activeBrushId,
   selectionMode,
   selectionShape,
   eraserMode,
@@ -132,6 +134,8 @@ export function StudioCanvas({
         }
         result.push({
           mode: action.type,
+          brushId: action.brushId,
+          seed: action.seed,
           color: action.color,
           size: action.size,
           opacity: action.opacity * effectiveOpacity,
@@ -166,6 +170,8 @@ export function StudioCanvas({
             ...committedStrokes,
             {
               mode: activeTool === 'eraser' ? 'erase' : 'stroke',
+              brushId: activeBrushId,
+              seed: 1,
               color: brushColor,
               size: toolSize,
               opacity: toolOpacity / 100,
@@ -181,6 +187,7 @@ export function StudioCanvas({
     project.background,
     committedStrokes,
     activeTool,
+    activeBrushId,
     brushColor,
     toolSize,
     toolOpacity,

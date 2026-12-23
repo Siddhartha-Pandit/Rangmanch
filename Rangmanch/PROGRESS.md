@@ -1,9 +1,9 @@
 # Rangmanch: progress
 
 ## Current position
-- **Current step:** 10. Brush engine
-- **Last finished task:** 9.3 Add canvas view zoom, pan, rotate view, and fit view controls + wire Selection & Fill tools in `StudioCanvas` and `StudioShell`
-- **Next action:** implement Step 10 (brush settings JSON registry, WebGL2 stamp/scatter/jitter/grain/pressure-curve engine, and BrushLibraryPanel with preview strokes)
+- **Current step:** 11. Brush sets
+- **Last finished task:** 10.3 Build `BrushLibraryPanel` (search, group tabs, preview strokes) and wire second-click Brush toggle in `StudioShell`
+- **Next action:** implement Step 11 (add JSON brush presets for Pens, Pencils, Markers, Calligraphy, Crayons & pastels, Airbrushes, and Patterns, and test deterministic replay)
 - **Last updated:** 2026-12-23
 
 ## Steps
@@ -20,8 +20,8 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 7 | Save and open | Done | `npm run typecheck`, `npm run build`, `npm test` (18/18), `npm run test:e2e` (1/1) |
 | 8 | Layers | Done | `npm run typecheck`, `npm run build`, `npm test` (20/20), `npm run test:e2e` (1/1) |
 | 9 | Selection and fill | Done | `npm run typecheck`, `npm run build`, `npm test` (23/23), `npm run test:e2e` (1/1) |
-| 10 | Brush engine | In progress | |
-| 11 | Brush sets | Not started | |
+| 10 | Brush engine | Done | `npm run typecheck`, `npm run build`, `npm test` (25/25), `npm run test:e2e` (1/1) |
+| 11 | Brush sets | In progress | |
 | 12 | Media import | Not started | |
 | 13 | Timeline | Not started | |
 | 14 | Audio | Not started | |
@@ -35,9 +35,9 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 22 | Deploy | Not started | |
 
 ## Tasks for the current step
-- [x] 9.1 Add vector selection geometry (lasso, freehand, rectangle, ellipse), stroke splitting at selection edge, and `selection.transform` / `selection.delete` / `selection.paste` commands + unit tests
-- [x] 9.2 Add `fill.add` command with gap-closing flood fill and open-area confirmation, plus WebGL/2D fill rendering
-- [x] 9.3 Add canvas view zoom, pan, rotate view, and fit view controls + wire Selection & Fill tools in `StudioCanvas` and `StudioShell`
+- [ ] 11.1 Add JSON brush settings files for Pens, Pencils, Markers, Calligraphy, Crayons & pastels, Airbrushes, and Patterns in `src/shared/brushes/presets/`
+- [ ] 11.2 Enhance `WebGLCanvas` tip shapes (stipple, bokeh, bubbles, smiley, leaf, ginkgo, flower, suns, halftone, dotted) for Pattern brushes
+- [ ] 11.3 Add unit tests verifying every listed brush loads, draws, and replays identically
 
 ## Waiting for the user
 None.

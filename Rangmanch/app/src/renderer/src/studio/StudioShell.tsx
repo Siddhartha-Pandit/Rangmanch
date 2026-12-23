@@ -29,6 +29,7 @@ import { useEffect, useState, type JSX } from 'react'
 import type { Project, StrokePoint } from '../../../shared/schema'
 import type { SelectionShape } from '../../../shared/selection'
 import { StudioCanvas, type SelectionToolMode } from '../canvas/StudioCanvas'
+import { BrushLibraryPanel } from '../components/BrushLibraryPanel'
 import { ColorPickerPanel } from '../components/ColorPickerPanel'
 import { LayersPanel } from '../components/LayersPanel'
 import { Button, Dialog, Panel, SliderWithInput, ToolButton } from '../components/ui'
@@ -43,6 +44,7 @@ export interface StudioShellProps {
   onGoHome: () => void
   project: Project
   activeLayerId: string
+  activeBrushId: string
   brushColor: string
   brushSize: number
   brushOpacity: number
@@ -56,6 +58,7 @@ export interface StudioShellProps {
   isDirty: boolean
   onSave: (forceSaveAs?: boolean) => void
   onSelectLayer: (layerId: string) => void
+  onSelectBrush: (brushId: string) => void
   onCommand: (command: unknown) => { ok: boolean; error?: string }
   onChangeColor: (hex: string) => void
   onSaveSwatch: (hex: string) => void
@@ -87,6 +90,7 @@ export function StudioShell({
   onGoHome,
   project,
   activeLayerId,
+  activeBrushId,
   brushColor,
   brushSize,
   brushOpacity,
@@ -100,6 +104,7 @@ export function StudioShell({
   isDirty,
   onSave,
   onSelectLayer,
+  onSelectBrush,
   onCommand,
   onChangeColor,
   onSaveSwatch,
@@ -115,7 +120,7 @@ export function StudioShell({
   onRemoveStroke
 }: StudioShellProps): JSX.Element {
   const [activeTool, setActiveTool] = useState<StudioTool>('brush')
-  const [colorPickerOpen, setColorPickerOpen] = useState(false)
+  const [rightPanelMode, setRightPanelMode] = useState<'layers' | 'color' | 'brushes'>('layers')
   const [previousColor, setPreviousColor] = useState(brushColor)
   const [rightOpen, setRightOpen] = useState(true)
   const [timelineOpen, setTimelineOpen] = useState(true)
@@ -285,7 +290,13 @@ export function StudioShell({
               data-testid="tool-brush"
               active={activeTool === 'brush'}
               icon={<Brush size={20} />}
-              onClick={() => setActiveTool('brush')}
+              onClick={() => {
+                if (activeTool === 'brush') {
+                  setRightPanelMode((m) => (m === 'brushes' ? 'layers' : 'brushes'))
+                } else {
+                  setActiveTool('brush')
+                }
+              }}
             />
             <ToolButton
               label="Eraser"
@@ -329,7 +340,7 @@ export function StudioShell({
             style={{ backgroundColor: brushColor }}
             onClick={() => {
               setPreviousColor(brushColor)
-              setColorPickerOpen((v) => !v)
+              setRightPanelMode((m) => (m === 'color' ? 'layers' : 'color'))
             }}
           />
         </aside>
@@ -459,6 +470,7 @@ export function StudioShell({
               project={project}
               activeLayerId={activeLayerId}
               activeTool={activeTool}
+              activeBrushId={activeBrushId}
               selectionMode={selectionMode}
               selectionShape={selectionShape}
               eraserMode={eraserMode}
@@ -546,7 +558,7 @@ export function StudioShell({
 
         {rightOpen ? (
           <aside className="rm-right-col" data-testid="studio-right-col">
-            {colorPickerOpen ? (
+            {rightPanelMode === 'color' ? (
               <ColorPickerPanel
                 color={brushColor}
                 previousColor={previousColor}
@@ -556,6 +568,14 @@ export function StudioShell({
                 onChangeColor={onChangeColor}
                 onSaveSwatch={onSaveSwatch}
                 onActivateEyedropper={() => setActiveTool('eyedropper')}
+              />
+            ) : rightPanelMode === 'brushes' ? (
+              <BrushLibraryPanel
+                activeBrushId={activeBrushId}
+                onSelectBrush={(id) => {
+                  onSelectBrush(id)
+                  setRightPanelMode('layers')
+                }}
               />
             ) : (
               <LayersPanel

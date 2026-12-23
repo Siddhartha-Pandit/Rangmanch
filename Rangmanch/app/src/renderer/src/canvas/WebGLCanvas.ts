@@ -1,8 +1,11 @@
+import { getBrushById, sampleBrushStamps } from '../../../shared/brushes'
 import { computeFloodFill } from '../../../shared/fill'
 import type { StrokePoint } from '../../../shared/schema'
 
 export interface RenderStroke {
   mode: 'stroke' | 'erase' | 'fill'
+  brushId?: string
+  seed?: number
   color: string
   size: number
   opacity: number
@@ -57,6 +60,82 @@ void main() {
   outColor = texture(u_tex, v_uv);
 }
 `
+
+const STAMP_VERTEX_SHADER_SRC = `#version 300 es
+precision highp float;
+in vec2 a_pos;
+in vec2 a_uv;
+in float a_alpha;
+uniform vec2 u_resolution;
+out vec2 v_uv;
+out float v_alpha;
+void main() {
+  vec2 zeroToOne = a_pos / u_resolution;
+  vec2 clipSpace = zeroToOne * 2.0 - 1.0;
+  gl_Position = vec4(clipSpace.x, -clipSpace.y, 0.0, 1.0);
+  v_uv = a_uv;
+  v_alpha = a_alpha;
+}
+`
+
+const STAMP_FRAGMENT_SHADER_SRC = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+in float v_alpha;
+uniform vec3 u_rgb;
+uniform float u_grain;
+uniform int u_tipKind;
+out vec4 outColor;
+
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+
+void main() {
+  vec2 p = v_uv * 2.0 - 1.0;
+  float dist = length(p);
+  float mask = 1.0;
+
+  if (u_tipKind == 1) {
+    // soft airbrush / cloud
+    mask = smoothstep(1.0, 0.0, dist);
+    mask = mask * mask;
+  } else if (u_tipKind == 2) {
+    // flat / chisel nib
+    mask = (abs(p.x) <= 0.9 && abs(p.y) <= 0.35) ? 1.0 : 0.0;
+  } else if (u_tipKind == 3) {
+    // star / sparkle
+    float a = atan(p.y, p.x);
+    float r = 0.45 + 0.45 * cos(a * 5.0);
+    mask = dist <= r ? 1.0 : 0.0;
+  } else if (u_tipKind == 4) {
+    // heart
+    vec2 hp = vec2(p.x, -p.y + 0.15) * 1.15;
+    float eq = pow(hp.x * hp.x + hp.y * hp.y - 0.65, 3.0) - hp.x * hp.x * pow(hp.y, 3.0);
+    mask = eq <= 0.0 ? 1.0 : 0.0;
+  } else {
+    // round / textured
+    mask = smoothstep(1.0, 0.82, dist);
+  }
+
+  if (u_grain > 0.01) {
+    float n = hash(floor(v_uv * 16.0));
+    mask *= mix(1.0, n, u_grain);
+  }
+
+  float alpha = mask * v_alpha;
+  if (alpha <= 0.005) discard;
+  outColor = vec4(u_rgb, alpha);
+}
+`
+
+function tipToInt(tip: string): number {
+  if (tip === 'soft' || tip === 'cloud' || tip === 'smoke') return 1
+  if (tip === 'flat' || tip === 'chisel' || tip === 'oblique') return 2
+  if (tip === 'star' || tip === 'sparkle') return 3
+  if (tip === 'heart') return 4
+  return 0
+}
 
 function parseHexRgba(hex: string, alphaMultiplier: number): [number, number, number, number] {
   const clean = hex.replace('#', '')
@@ -147,6 +226,15 @@ export class WebGLCanvas {
   private readonly texLoc: WebGLUniformLocation | null = null
   private readonly texBuffer: WebGLBuffer | null = null
   private readonly fillTexture: WebGLTexture | null = null
+  private readonly stampProgram: WebGLProgram | null = null
+  private readonly stampPosLoc: number = -1
+  private readonly stampUvLoc: number = -1
+  private readonly stampAlphaLoc: number = -1
+  private readonly stampResLoc: WebGLUniformLocation | null = null
+  private readonly stampRgbLoc: WebGLUniformLocation | null = null
+  private readonly stampGrainLoc: WebGLUniformLocation | null = null
+  private readonly stampTipLoc: WebGLUniformLocation | null = null
+  private readonly stampBuffer: WebGLBuffer | null = null
 
   constructor(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', {
@@ -199,6 +287,28 @@ export class WebGLCanvas {
           this.texLoc = gl.getUniformLocation(tp, 'u_tex')
           this.texBuffer = gl.createBuffer()
           this.fillTexture = gl.createTexture()
+        }
+      }
+    }
+
+    const svs = this.compileShader(gl, gl.VERTEX_SHADER, STAMP_VERTEX_SHADER_SRC)
+    const sfs = this.compileShader(gl, gl.FRAGMENT_SHADER, STAMP_FRAGMENT_SHADER_SRC)
+    if (svs && sfs) {
+      const sp = gl.createProgram()
+      if (sp) {
+        gl.attachShader(sp, svs)
+        gl.attachShader(sp, sfs)
+        gl.linkProgram(sp)
+        if (gl.getProgramParameter(sp, gl.LINK_STATUS)) {
+          this.stampProgram = sp
+          this.stampPosLoc = gl.getAttribLocation(sp, 'a_pos')
+          this.stampUvLoc = gl.getAttribLocation(sp, 'a_uv')
+          this.stampAlphaLoc = gl.getAttribLocation(sp, 'a_alpha')
+          this.stampResLoc = gl.getUniformLocation(sp, 'u_resolution')
+          this.stampRgbLoc = gl.getUniformLocation(sp, 'u_rgb')
+          this.stampGrainLoc = gl.getUniformLocation(sp, 'u_grain')
+          this.stampTipLoc = gl.getUniformLocation(sp, 'u_tipKind')
+          this.stampBuffer = gl.createBuffer()
         }
       }
     }
@@ -259,6 +369,73 @@ export class WebGLCanvas {
         gl.enableVertexAttribArray(this.positionLoc)
         gl.vertexAttribPointer(this.positionLoc, 2, gl.FLOAT, false, 0, 0)
         continue
+      }
+
+      const brush = stroke.mode === 'stroke' ? getBrushById(stroke.brushId) : null
+      const useStampEngine =
+        brush &&
+        this.stampProgram &&
+        this.stampBuffer &&
+        (brush.tip !== 'round' ||
+          brush.scatter > 0 ||
+          brush.grain > 0 ||
+          brush.jitter > 0)
+
+      if (useStampEngine && brush) {
+        const stamps = sampleBrushStamps(
+          stroke.points,
+          brush,
+          stroke.size,
+          stroke.opacity,
+          stroke.seed ?? 1
+        )
+        if (stamps.length > 0) {
+          const data = new Float32Array(stamps.length * 6 * 5)
+          let idx = 0
+          for (const st of stamps) {
+            const c = Math.cos(st.angle)
+            const s = Math.sin(st.angle)
+            const r = st.radius
+            const corners: Array<[number, number, number, number]> = [
+              [-r, -r, 0, 0],
+              [r, -r, 1, 0],
+              [-r, r, 0, 1],
+              [-r, r, 0, 1],
+              [r, -r, 1, 0],
+              [r, r, 1, 1]
+            ]
+            for (const [lx, ly, u, v] of corners) {
+              data[idx++] = st.x + lx * c - ly * s
+              data[idx++] = st.y + lx * s + ly * c
+              data[idx++] = u
+              data[idx++] = v
+              data[idx++] = st.opacity
+            }
+          }
+          const [rgbR, rgbG, rgbB] = parseHexRgba(stroke.color, 1)
+          gl.useProgram(this.stampProgram)
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+          gl.uniform2f(this.stampResLoc, canvasWidth, canvasHeight)
+          gl.uniform3f(this.stampRgbLoc, rgbR, rgbG, rgbB)
+          gl.uniform1f(this.stampGrainLoc, brush.grain)
+          gl.uniform1i(this.stampTipLoc, tipToInt(brush.tip))
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.stampBuffer)
+          gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW)
+          gl.enableVertexAttribArray(this.stampPosLoc)
+          gl.vertexAttribPointer(this.stampPosLoc, 2, gl.FLOAT, false, 20, 0)
+          gl.enableVertexAttribArray(this.stampUvLoc)
+          gl.vertexAttribPointer(this.stampUvLoc, 2, gl.FLOAT, false, 20, 8)
+          gl.enableVertexAttribArray(this.stampAlphaLoc)
+          gl.vertexAttribPointer(this.stampAlphaLoc, 1, gl.FLOAT, false, 20, 16)
+          gl.drawArrays(gl.TRIANGLES, 0, stamps.length * 6)
+
+          gl.useProgram(this.program)
+          gl.uniform2f(this.resolutionLoc, canvasWidth, canvasHeight)
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
+          gl.enableVertexAttribArray(this.positionLoc)
+          gl.vertexAttribPointer(this.positionLoc, 2, gl.FLOAT, false, 0, 0)
+          continue
+        }
       }
 
       const verts = buildStrokeTriangles(stroke.points, stroke.size)
