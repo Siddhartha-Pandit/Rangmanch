@@ -1,9 +1,9 @@
 # Rangmanch: progress
 
 ## Current position
-- **Current step:** 5. Canvas and first pen
-- **Last finished task:** 4.3 Wire Start <-> Studio navigation and add unit + Playwright tests verifying every preset creates a project with the right size
-- **Next action:** build WebGL2 canvas, vector stroke data storage (`stroke.add` command), and mouse/stylus pointer input
+- **Current step:** 6. Basic tools
+- **Last finished task:** 5.3 Connect Pointer Events (mouse, touch, stylus pressure & tilt) in `StudioCanvas` and verify drawing stores stroke data and passes tests
+- **Next action:** implement Step 6 (Eraser partial/whole-stroke, separate brush/eraser size & opacity, color picker HEX/RGB/HSB/HSL + swatches + eyedropper)
 - **Last updated:** 2026-12-23
 
 ## Steps
@@ -15,8 +15,8 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 2 | Schema and commands | Done | `npm run typecheck`, `npm test` (9/9 passed) |
 | 3 | Design and Studio shell | Done | `npm run typecheck`, `npm run build`, `npm test` (9/9), `npm run test:e2e` (1/1) |
 | 4 | Start and New project | Done | `npm run typecheck`, `npm run build`, `npm test` (11/11), `npm run test:e2e` (1/1) |
-| 5 | Canvas and first pen | In progress | |
-| 6 | Basic tools | Not started | |
+| 5 | Canvas and first pen | Done | `npm run typecheck`, `npm run build`, `npm test` (12/12), `npm run test:e2e` (1/1) |
+| 6 | Basic tools | In progress | |
 | 7 | Save and open | Not started | |
 | 8 | Layers | Not started | |
 | 9 | Selection and fill | Not started | |
@@ -35,9 +35,9 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 22 | Deploy | Not started | |
 
 ## Tasks for the current step
-- [x] 5.1 Add `stroke.add` command, stroke action + point storage in `Project`/`CommandProcessor`, and unit tests
-- [x] 5.2 Build WebGL2 2D vector stroke renderer (`src/renderer/src/canvas/WebGLCanvas.ts`) with tile/viewport support and fallback
-- [ ] 5.3 Connect Pointer Events (mouse, touch, stylus pressure & tilt) in `StudioCanvas` and verify drawing stores stroke data and passes tests
+- [ ] 6.1 Add `stroke.erase` (partial) and `stroke.remove` (whole-stroke) commands in `CommandProcessor` with unit tests
+- [ ] 6.2 Implement separate brush/eraser size & opacity state, eraser mode toggle (partial vs whole-stroke), and keyboard shortcuts
+- [ ] 6.3 Build `ColorPickerPanel` (color square/wheel, HEX, RGB, HSB, HSL synced conversion, eyedropper, recent & saved swatches) and verify with unit + E2E tests
 
 ## Waiting for the user
 None.
