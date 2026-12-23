@@ -15,6 +15,13 @@ export function App(): JSX.Element {
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme)
   const screen = useProjectStore((s) => s.screen)
   const project = useProjectStore((s) => s.project)
+  const activeLayerId = useProjectStore((s) => s.activeLayerId)
+  const brushColor = useProjectStore((s) => s.brushColor)
+  const dispatchCommand = useProjectStore((s) => s.dispatchCommand)
+  const undo = useProjectStore((s) => s.undo)
+  const redo = useProjectStore((s) => s.redo)
+  const canUndo = useProjectStore((s) => s.canUndo())
+  const canRedo = useProjectStore((s) => s.canRedo())
   const goHome = useProjectStore((s) => s.goHome)
 
   useEffect(() => {
@@ -23,16 +30,32 @@ export function App(): JSX.Element {
 
   const toggleTheme = (): void => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
 
-  if (screen === 'studio' && project) {
+  if (screen === 'studio' && project && activeLayerId) {
     return (
       <StudioShell
         theme={theme}
         onToggleTheme={toggleTheme}
         onGoHome={goHome}
-        projectName={project.name}
-        projectWidth={project.width}
-        projectHeight={project.height}
-        projectFps={project.fps}
+        project={project}
+        activeLayerId={activeLayerId}
+        brushColor={brushColor}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onUndo={() => undo()}
+        onRedo={() => redo()}
+        onCommitStroke={(celId, brushSize, brushOpacity, points) =>
+          dispatchCommand({
+            type: 'stroke.add',
+            payload: {
+              celId,
+              brushId: 'pen-gel',
+              color: brushColor,
+              size: brushSize,
+              opacity: brushOpacity / 100,
+              points
+            }
+          })
+        }
       />
     )
   }

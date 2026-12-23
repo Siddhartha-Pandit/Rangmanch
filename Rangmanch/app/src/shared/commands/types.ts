@@ -2,6 +2,8 @@ import { z } from 'zod'
 import {
   blendModeSchema,
   hexColorSchema,
+  pointSchema,
+  rgbHexColorSchema,
   transformSchema,
   uuidSchema
 } from '../schema/primitives'
@@ -74,13 +76,29 @@ export const updateProjectCommandSchema = z.object({
   })
 })
 
+export const addStrokeCommandSchema = z.object({
+  type: z.literal('stroke.add'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionId: uuidSchema.optional(),
+    celId: uuidSchema,
+    brushId: z.string().min(1).default('pen-gel'),
+    color: rgbHexColorSchema,
+    size: z.number().min(1).max(1000),
+    opacity: z.number().min(0.01).max(1),
+    seed: z.number().int().optional(),
+    points: z.array(pointSchema).min(1)
+  })
+})
+
 export const commandSchema = z.discriminatedUnion('type', [
   addLayerCommandSchema,
   deleteLayerCommandSchema,
   renameLayerCommandSchema,
   reorderLayerCommandSchema,
   updateLayerCommandSchema,
-  updateProjectCommandSchema
+  updateProjectCommandSchema,
+  addStrokeCommandSchema
 ])
 
 export type AppCommand = z.infer<typeof commandSchema>

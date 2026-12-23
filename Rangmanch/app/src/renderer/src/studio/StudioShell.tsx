@@ -23,6 +23,8 @@ import {
   ZoomIn
 } from 'lucide-react'
 import { useState, type JSX } from 'react'
+import type { Project, StrokePoint } from '../../../shared/schema'
+import { StudioCanvas } from '../canvas/StudioCanvas'
 import { Button, Panel, SliderWithInput, ToolButton } from '../components/ui'
 import type { ThemeMode } from '../theme/tokens'
 import './StudioShell.css'
@@ -33,26 +35,40 @@ export interface StudioShellProps {
   theme: ThemeMode
   onToggleTheme: () => void
   onGoHome: () => void
-  projectName: string
-  projectWidth: number
-  projectHeight: number
-  projectFps: number
+  project: Project
+  activeLayerId: string
+  brushColor: string
+  canUndo: boolean
+  canRedo: boolean
+  onUndo: () => void
+  onRedo: () => void
+  onCommitStroke: (
+    celId: string,
+    brushSize: number,
+    brushOpacity: number,
+    points: StrokePoint[]
+  ) => { ok: boolean; error?: string }
 }
 
 export function StudioShell({
   theme,
   onToggleTheme,
   onGoHome,
-  projectName,
-  projectWidth,
-  projectHeight,
-  projectFps
+  project,
+  activeLayerId,
+  brushColor,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
+  onCommitStroke
 }: StudioShellProps): JSX.Element {
   const [activeTool, setActiveTool] = useState<StudioTool>('brush')
   const [brushSize, setBrushSize] = useState(16)
   const [brushOpacity, setBrushOpacity] = useState(100)
   const [rightOpen, setRightOpen] = useState(true)
   const [timelineOpen, setTimelineOpen] = useState(true)
+  const [statusMessage, setStatusMessage] = useState<string | null>(null)
 
   return (
     <div className="rm-studio" data-testid="studio-shell">
@@ -61,8 +77,22 @@ export function StudioShell({
           <span className="rm-brand">Rangmanch</span>
           <ToolButton label="Home" data-testid="home-btn" icon={<Home size={20} />} onClick={onGoHome} />
           <ToolButton label="Save" shortcut="Ctrl+S" icon={<Save size={20} />} />
-          <ToolButton label="Undo" shortcut="Ctrl+Z" icon={<Undo2 size={20} />} />
-          <ToolButton label="Redo" shortcut="Ctrl+Y" icon={<Redo2 size={20} />} />
+          <ToolButton
+            label="Undo"
+            shortcut="Ctrl+Z"
+            data-testid="undo-btn"
+            disabled={!canUndo}
+            icon={<Undo2 size={20} />}
+            onClick={onUndo}
+          />
+          <ToolButton
+            label="Redo"
+            shortcut="Ctrl+Y"
+            data-testid="redo-btn"
+            disabled={!canRedo}
+            icon={<Redo2 size={20} />}
+            onClick={onRedo}
+          />
         </div>
 
         <div className="rm-topbar-group">
@@ -172,16 +202,30 @@ export function StudioShell({
               unit="%"
               onChange={setBrushOpacity}
             />
+            <span className="rm-empty-hint rm-tabular" data-testid="studio-stage-info">
+              {project.name} · {project.width} × {project.height} ·{' '}
+              {Object.keys(project.actions).length} strokes
+            </span>
+            {statusMessage ? (
+              <span className="rm-field-error" role="status">
+                {statusMessage}
+              </span>
+            ) : null}
           </div>
 
           <div className="rm-canvas-stage-area">
-            <div
-              className="rm-stage-placeholder"
-              data-testid="studio-stage-info"
-              style={{ aspectRatio: `${projectWidth} / ${projectHeight}` }}
-            >
-              {projectName} · {projectWidth} × {projectHeight} — draw or add a frame
-            </div>
+            <StudioCanvas
+              project={project}
+              activeLayerId={activeLayerId}
+              activeTool={activeTool}
+              brushColor={brushColor}
+              brushSize={brushSize}
+              brushOpacity={brushOpacity}
+              onCommitStroke={(celId, points) =>
+                onCommitStroke(celId, brushSize, brushOpacity, points)
+              }
+              onDrawBlocked={(msg) => setStatusMessage(msg)}
+            />
           </div>
         </main>
 
@@ -209,7 +253,7 @@ export function StudioShell({
               </div>
             }
           >
-            <p className="rm-empty-hint rm-tabular">Frame 1 / 1 · {projectFps} fps</p>
+            <p className="rm-empty-hint rm-tabular">Frame 1 / 1 · {project.fps} fps</p>
           </Panel>
         </section>
       ) : null}

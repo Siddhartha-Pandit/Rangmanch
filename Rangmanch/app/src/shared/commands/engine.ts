@@ -2,8 +2,10 @@ import {
   DEFAULT_TRANSFORM,
   validateProject,
   type Cel,
+  type DrawingAction,
   type Layer,
-  type Project
+  type Project,
+  type StrokePoint
 } from '../schema'
 import { commandSchema, type AppCommand } from './types'
 
@@ -65,6 +67,8 @@ export function createEmptyProject(options: CreateProjectOptions = {}): Project 
     layerOrder: [layerId],
     layers: { [layerId]: layer },
     cels: { [celId]: cel },
+    actions: {},
+    strokePoints: {},
     assets: {},
     rigs: {},
     keyframes: [],
@@ -273,10 +277,22 @@ export class CommandProcessor {
         }
 
         const nextCels: Record<string, Cel> = {}
+        const removedActionIds = new Set<string>()
         for (const [celId, cel] of Object.entries(current.cels)) {
           if (cel.layerId !== target.id) {
             nextCels[celId] = cel
+          } else {
+            for (const aid of cel.actionIds) {
+              removedActionIds.add(aid)
+            }
           }
+        }
+
+        const nextActions: Record<string, DrawingAction> = { ...current.actions }
+        const nextStrokePoints: Record<string, StrokePoint[]> = { ...current.strokePoints }
+        for (const aid of removedActionIds) {
+          delete nextActions[aid]
+          delete nextStrokePoints[aid]
         }
 
         const nextKeyframes = current.keyframes.filter(
@@ -290,6 +306,8 @@ export class CommandProcessor {
             layerOrder: current.layerOrder.filter((id) => id !== target.id),
             layers: nextLayers,
             cels: nextCels,
+            actions: nextActions,
+            strokePoints: nextStrokePoints,
             keyframes: nextKeyframes,
             updatedAt: now
           }
@@ -385,6 +403,65 @@ export class CommandProcessor {
                 ? current.background
                 : command.payload.background,
             durationFrames: command.payload.durationFrames ?? current.durationFrames,
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'stroke.add': {
+        const cel = current.cels[command.payload.celId]
+        if (!cel) {
+          return { ok: false, error: `Cel "${command.payload.celId}" not found` }
+        }
+        const layer = current.layers[cel.layerId]
+        if (!layer) {
+          return { ok: false, error: `Layer "${cel.layerId}" not found` }
+        }
+        if (layer.type !== 'drawing') {
+          return { ok: false, error: `Cannot draw on non-drawing layer "${layer.name}"` }
+        }
+        if (layer.locked || !layer.visible) {
+          return { ok: false, error: 'Unlock or show this layer to draw' }
+        }
+
+        const actionId = command.payload.actionId ?? newId()
+        if (current.actions[actionId]) {
+          return { ok: false, error: `Action "${actionId}" already exists` }
+        }
+
+        const action: DrawingAction = {
+          id: actionId,
+          type: 'stroke',
+          brushId: command.payload.brushId,
+          color: command.payload.color,
+          size: command.payload.size,
+          opacity: command.payload.opacity,
+          seed: command.payload.seed ?? Math.floor(Math.random() * 2_147_483_647),
+          transform: { ...DEFAULT_TRANSFORM },
+          source: command.source ?? 'user',
+          pointOffset: 0,
+          pointCount: command.payload.points.length
+        }
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: {
+              ...current.cels,
+              [cel.id]: {
+                ...cel,
+                actionIds: [...cel.actionIds, actionId]
+              }
+            },
+            actions: {
+              ...current.actions,
+              [actionId]: action
+            },
+            strokePoints: {
+              ...current.strokePoints,
+              [actionId]: command.payload.points
+            },
             updatedAt: now
           }
         }

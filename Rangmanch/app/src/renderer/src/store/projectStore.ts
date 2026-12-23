@@ -20,11 +20,16 @@ interface ProjectStoreState {
   screen: 'start' | 'studio'
   project: Project | null
   processor: CommandProcessor | null
+  activeLayerId: string | null
+  brushColor: string
   recentProjects: RecentProjectItem[]
   createProject: (options: CreateProjectOptions) => Project
   dispatchCommand: (rawCommand: unknown) => CommandResult
   undo: () => CommandResult
   redo: () => CommandResult
+  canUndo: () => boolean
+  canRedo: () => boolean
+  setBrushColor: (color: string) => void
   goHome: () => void
   removeRecentProject: (path: string) => void
 }
@@ -33,6 +38,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   screen: 'start',
   project: null,
   processor: null,
+  activeLayerId: null,
+  brushColor: '#1E1E22',
   recentProjects: [],
 
   createProject: (options) => {
@@ -41,7 +48,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     set({
       screen: 'studio',
       project,
-      processor
+      processor,
+      activeLayerId: project.layerOrder[0] ?? null
     })
     return project
   },
@@ -81,6 +89,12 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     }
     return result
   },
+
+  canUndo: () => get().processor?.canUndo() ?? false,
+
+  canRedo: () => get().processor?.canRedo() ?? false,
+
+  setBrushColor: (color) => set({ brushColor: color }),
 
   goHome: () => {
     set({ screen: 'start' })

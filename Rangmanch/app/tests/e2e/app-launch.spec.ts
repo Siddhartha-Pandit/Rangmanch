@@ -61,6 +61,23 @@ test('Start screen, New project presets, and Studio shell in light and dark them
         expect(railBox?.width).toBe(56)
         expect(rightBox?.width).toBe(280)
         expect(timelineBox?.height).toBe(220)
+
+        // Draw a stroke on the WebGL2 canvas and verify it is stored, undone, and redone
+        const canvas = window.getByTestId('studio-canvas')
+        await expect(canvas).toBeVisible()
+        const canvasBox = await canvas.boundingBox()
+        expect(canvasBox).not.toBeNull()
+        if (canvasBox) {
+          await window.mouse.move(canvasBox.x + 40, canvasBox.y + 40)
+          await window.mouse.down()
+          await window.mouse.move(canvasBox.x + 120, canvasBox.y + 90)
+          await window.mouse.up()
+        }
+        await expect(stageInfo).toContainText('1 strokes')
+        await window.getByTestId('undo-btn').click()
+        await expect(stageInfo).toContainText('0 strokes')
+        await window.getByTestId('redo-btn').click()
+        await expect(stageInfo).toContainText('1 strokes')
       }
 
       await window.getByTestId('home-btn').click()

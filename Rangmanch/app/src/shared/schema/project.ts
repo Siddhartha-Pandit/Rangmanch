@@ -4,6 +4,7 @@ import {
   easingSchema,
   hexColorSchema,
   isoDateTimeSchema,
+  pointSchema,
   rgbHexColorSchema,
   transformSchema,
   uuidSchema
@@ -187,6 +188,8 @@ export const projectSchema = z.object({
   layerOrder: z.array(uuidSchema),
   layers: z.record(uuidSchema, layerSchema),
   cels: z.record(uuidSchema, celSchema),
+  actions: z.record(uuidSchema, drawingActionSchema).default({}),
+  strokePoints: z.record(uuidSchema, z.array(pointSchema)).default({}),
   assets: z.record(z.string().min(1), assetSchema),
   rigs: z.record(uuidSchema, rigSchema),
   keyframes: z.array(keyframeSchema),

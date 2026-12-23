@@ -35,8 +35,8 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 22 | Deploy | Not started | |
 
 ## Tasks for the current step
-- [ ] 5.1 Add `stroke.add` command, stroke action + point storage in `Project`/`CommandProcessor`, and unit tests
-- [ ] 5.2 Build WebGL2 2D vector stroke renderer (`src/renderer/src/canvas/WebGLCanvas.ts`) with tile/viewport support and fallback
+- [x] 5.1 Add `stroke.add` command, stroke action + point storage in `Project`/`CommandProcessor`, and unit tests
+- [x] 5.2 Build WebGL2 2D vector stroke renderer (`src/renderer/src/canvas/WebGLCanvas.ts`) with tile/viewport support and fallback
 - [ ] 5.3 Connect Pointer Events (mouse, touch, stylus pressure & tilt) in `StudioCanvas` and verify drawing stores stroke data and passes tests
 
 ## Waiting for the user
