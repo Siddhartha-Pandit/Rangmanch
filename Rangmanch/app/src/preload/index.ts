@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ExportFormat } from '../main/export/exporter'
+import type { McpActionLogEntry } from '../main/mcp/server'
 import type { AutosaveMeta, RecentFileEntry } from '../main/rgm/storage'
 import type { Asset, Project } from '../shared/schema'
 
@@ -52,6 +53,23 @@ export interface RangmanchBridge {
   }) => Promise<{ ok: true; outputPath: string } | { ok: false; canceled?: boolean; error?: string }>
   cancelExport: () => Promise<{ ok: true }>
   onExportProgress: (callback: (percent: number) => void) => () => void
+  getMcpStatus: () => Promise<{ running: boolean; address: string | null; token: string }>
+  toggleMcp: (enabled: boolean) => Promise<{ running: boolean; address: string | null; token: string }>
+  rotateMcpToken: () => Promise<{ token: string }>
+  replyMcpApproval: (allowed: boolean) => Promise<{ ok: true }>
+  sendMcpToolResult: (
+    reqId: string,
+    result: { ok: boolean; data?: unknown; error?: string }
+  ) => Promise<void>
+  setMcpPaused: (paused: boolean) => Promise<{ ok: true }>
+  stopMcpAi: () => Promise<{ ok: true }>
+  resumeMcpAi: () => Promise<{ ok: true }>
+  disconnectMcp: () => Promise<{ ok: true }>
+  onMcpApprovalRequest: (callback: (clientInfo: string) => void) => () => void
+  onMcpToolCall: (
+    callback: (req: { reqId: string; name: string; args: Record<string, unknown> }) => void
+  ) => () => void
+  onMcpLog: (callback: (entry: McpActionLogEntry) => void) => () => void
   onOpenRgmFile: (callback: (filePath: string) => void) => () => void
 }
 
@@ -79,6 +97,39 @@ const api: RangmanchBridge = {
     }
     ipcRenderer.on('export:progress', listener)
     return () => ipcRenderer.removeListener('export:progress', listener)
+  },
+  getMcpStatus: () => ipcRenderer.invoke('mcp:status'),
+  toggleMcp: (enabled) => ipcRenderer.invoke('mcp:toggle', enabled),
+  rotateMcpToken: () => ipcRenderer.invoke('mcp:rotate-token'),
+  replyMcpApproval: (allowed) => ipcRenderer.invoke('mcp:approval-reply', allowed),
+  sendMcpToolResult: (reqId, result) => ipcRenderer.invoke('mcp:tool-result', reqId, result),
+  setMcpPaused: (paused) => ipcRenderer.invoke('mcp:pause', paused),
+  stopMcpAi: () => ipcRenderer.invoke('mcp:stop-ai'),
+  resumeMcpAi: () => ipcRenderer.invoke('mcp:resume-ai'),
+  disconnectMcp: () => ipcRenderer.invoke('mcp:disconnect'),
+  onMcpApprovalRequest: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, clientInfo: string): void => {
+      callback(clientInfo)
+    }
+    ipcRenderer.on('mcp:approval-request', listener)
+    return () => ipcRenderer.removeListener('mcp:approval-request', listener)
+  },
+  onMcpToolCall: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      req: { reqId: string; name: string; args: Record<string, unknown> }
+    ): void => {
+      callback(req)
+    }
+    ipcRenderer.on('mcp:tool-call', listener)
+    return () => ipcRenderer.removeListener('mcp:tool-call', listener)
+  },
+  onMcpLog: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, entry: McpActionLogEntry): void => {
+      callback(entry)
+    }
+    ipcRenderer.on('mcp:log', listener)
+    return () => ipcRenderer.removeListener('mcp:log', listener)
   },
   onOpenRgmFile: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, filePath: string): void => {

@@ -1,6 +1,7 @@
 import { AlertCircle, FolderOpen, Moon, Plus, Settings, Sun, Trash2 } from 'lucide-react'
 import { useState, type JSX } from 'react'
 import { RecoveryDialog } from '../components/RecoveryDialog'
+import { SettingsDialog } from '../components/SettingsDialog'
 import { Button, Card, ToolButton } from '../components/ui'
 import { useProjectStore } from '../store/projectStore'
 import type { ThemeMode } from '../theme/tokens'
@@ -14,6 +15,7 @@ export interface StartScreenProps {
 
 export function StartScreen({ theme, onToggleTheme }: StartScreenProps): JSX.Element {
   const [newDialogOpen, setNewDialogOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const recentProjects = useProjectStore((s) => s.recentProjects)
   const statusError = useProjectStore((s) => s.statusError)
   const pendingRecovery = useProjectStore((s) => s.pendingRecovery)
@@ -37,7 +39,7 @@ export function StartScreen({ theme, onToggleTheme }: StartScreenProps): JSX.Ele
             icon={theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
             onClick={onToggleTheme}
           />
-          <Button variant="secondary">
+          <Button variant="secondary" data-testid="settings-btn" onClick={() => setSettingsOpen(true)}>
             <Settings size={20} />
             Settings
           </Button>
@@ -121,6 +123,12 @@ export function StartScreen({ theme, onToggleTheme }: StartScreenProps): JSX.Ele
       </section>
 
       <NewProjectDialog open={newDialogOpen} onClose={() => setNewDialogOpen(false)} />
+      <SettingsDialog
+        open={settingsOpen}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        onClose={() => setSettingsOpen(false)}
+      />
       <RecoveryDialog
         autosave={pendingRecovery}
         onRestore={(id) => void restoreAutosave(id)}

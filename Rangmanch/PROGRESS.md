@@ -1,9 +1,9 @@
 # Rangmanch: progress
 
 ## Current position
-- **Current step:** 16. MCP server and security
-- **Last finished task:** 15.3 Build `ExportDialog` (format, size, range, estimate, progress, Cancel/Export) and wire to Studio top bar
-- **Next action:** implement Step 16 (local Streamable HTTP MCP server on 127.0.0.1, safeStorage token, Origin check, connection approval modal, and MCP tools for all built commands)
+- **Current step:** 17. AI drawing
+- **Last finished task:** 16.3 Add `SettingsDialog` (theme, shortcuts, AI connection toggle/address/token/New token) and `AIActivityPanel` (Allow/Deny approval modal, Pause/Stop/Undo/Disconnect) + unit tests
+- **Next action:** implement Step 17 (canvas image feedback tool `canvas.snapshot`, progressive human-like AI stroke playback on its own AI layer, "AI is drawing" badge, and instant Pause/Stop/Undo)
 - **Last updated:** 2026-12-23
 
 ## Steps
@@ -26,8 +26,8 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 13 | Timeline | Done | `npm run typecheck`, `npm run build`, `npm test` (29/29), `npm run test:e2e` (1/1) |
 | 14 | Audio | Done | `npm run typecheck`, `npm run build`, `npm test` (30/30), `npm run test:e2e` (1/1) |
 | 15 | Export | Done | `npm run typecheck`, `npm run build`, `npm test` (31/31), `npm run test:e2e` (1/1) |
-| 16 | MCP server and security | In progress | |
-| 17 | AI drawing | Not started | |
+| 16 | MCP server and security | Done | `npm run typecheck`, `npm run build`, `npm test` (32/32), `npm run test:e2e` (1/1) |
+| 17 | AI drawing | In progress | |
 | 18 | Smudge and wet paint | Not started | |
 | 19 | Keyframes and camera | Not started | |
 | 20 | Bones | Not started | |
@@ -35,9 +35,9 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 22 | Deploy | Not started | |
 
 ## Tasks for the current step
-- [ ] 16.1 Add local token manager (`secrets.bin` via Electron `safeStorage` + fallback), Origin/token validator, and Streamable HTTP MCP server (`127.0.0.1` only, off by default)
-- [ ] 16.2 Expose MCP tools for all built commands (project create/open/save/export, layers, strokes, erase, fill, selection, cels, audio) routed through `CommandProcessor`
-- [ ] 16.3 Add `SettingsDialog` (theme, shortcuts, AI connection toggle/address/token/New token) and `AIActivityPanel` (Allow/Deny approval modal, Pause/Stop/Undo/Disconnect) + unit tests
+- [ ] 17.1 Add `canvas.snapshot` MCP tool returning a PNG data URL of the current canvas so AI can inspect its work
+- [ ] 17.2 Add progressive human-like stroke streaming on a dedicated AI layer by default (`AI Layer`) with immediate Pause/Stop/Undo
+- [ ] 17.3 Show visible "AI is drawing" badge on the canvas stage and add unit tests for progressive AI drawing & stop/undo
 
 ## Waiting for the user
 None.

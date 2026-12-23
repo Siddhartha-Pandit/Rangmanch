@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
+import type { McpActionLogEntry } from '../../main/mcp/server'
 import type { RangmanchBridge } from '../../preload/index'
 import { WebAudioMixer } from './audio/WebAudioMixer'
+import { Button, Dialog } from './components/ui'
 import { StartScreen } from './screens/StartScreen'
 import { useProjectStore } from './store/projectStore'
 import { StudioShell } from './studio/StudioShell'
@@ -64,6 +66,9 @@ export function App(): JSX.Element {
   const recorderRef = useRef<MediaRecorder | null>(null)
   const [isRecordingAudio, setIsRecordingAudio] = useState(false)
   const [micError, setMicError] = useState<string | null>(null)
+  const [pendingAiApproval, setPendingAiApproval] = useState<string | null>(null)
+  const [aiPaused, setAiPaused] = useState(false)
+  const [aiLogs, setAiLogs] = useState<McpActionLogEntry[]>([])
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
@@ -72,10 +77,78 @@ export function App(): JSX.Element {
   useEffect(() => {
     void refreshRecentAndRecovery()
     const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
-    if (!bridge?.onOpenRgmFile) return
-    return bridge.onOpenRgmFile((filePath) => {
-      void openProjectPath(filePath)
-    })
+    if (!bridge) return
+    const unsubs: Array<() => void> = []
+
+    if (bridge.onOpenRgmFile) {
+      unsubs.push(
+        bridge.onOpenRgmFile((filePath) => {
+          void openProjectPath(filePath)
+        })
+      )
+    }
+    if (bridge.onMcpApprovalRequest) {
+      unsubs.push(
+        bridge.onMcpApprovalRequest((clientInfo) => {
+          setPendingAiApproval(clientInfo)
+        })
+      )
+    }
+    if (bridge.onMcpLog) {
+      unsubs.push(
+        bridge.onMcpLog((entry) => {
+          setAiLogs((prev) => [entry, ...prev].slice(0, 100))
+        })
+      )
+    }
+    if (bridge.onMcpToolCall) {
+      unsubs.push(
+        bridge.onMcpToolCall(async ({ reqId, name, args }) => {
+          try {
+            const store = useProjectStore.getState()
+            if (name === 'project.create') {
+              const created = store.createProject({
+                name: typeof args['name'] === 'string' ? args['name'] : undefined,
+                width: typeof args['width'] === 'number' ? args['width'] : undefined,
+                height: typeof args['height'] === 'number' ? args['height'] : undefined,
+                fps: typeof args['fps'] === 'number' ? args['fps'] : undefined
+              })
+              await bridge.sendMcpToolResult(reqId, { ok: true, data: { projectId: created.id } })
+              return
+            }
+            if (name === 'project.get') {
+              await bridge.sendMcpToolResult(reqId, { ok: true, data: store.project })
+              return
+            }
+            if (name === 'command.undo') {
+              const res = store.undo()
+              await bridge.sendMcpToolResult(reqId, res.ok ? { ok: true } : { ok: false, error: res.error })
+              return
+            }
+            if (name === 'command.redo') {
+              const res = store.redo()
+              await bridge.sendMcpToolResult(reqId, res.ok ? { ok: true } : { ok: false, error: res.error })
+              return
+            }
+            if (name === 'command.execute') {
+              const res = store.dispatchCommand({ ...args, source: 'ai' })
+              await bridge.sendMcpToolResult(reqId, res.ok ? { ok: true } : { ok: false, error: res.error })
+              return
+            }
+            await bridge.sendMcpToolResult(reqId, { ok: false, error: `Unknown tool: ${name}` })
+          } catch (err) {
+            await bridge.sendMcpToolResult(reqId, {
+              ok: false,
+              error: err instanceof Error ? err.message : 'Tool error'
+            })
+          }
+        })
+      )
+    }
+
+    return () => {
+      unsubs.forEach((fn) => fn())
+    }
   }, [refreshRecentAndRecovery, openProjectPath])
 
   useEffect(() => {
@@ -172,87 +245,149 @@ export function App(): JSX.Element {
 
   const toggleTheme = (): void => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
 
+  const approvalModal = (
+    <Dialog
+      open={Boolean(pendingAiApproval)}
+      title="Allow AI connection?"
+      disableClose
+      onClose={() => {}}
+      footer={
+        <>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
+              void bridge?.replyMcpApproval(false)
+              setPendingAiApproval(null)
+            }}
+          >
+            Deny
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => {
+              const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
+              void bridge?.replyMcpApproval(true)
+              setPendingAiApproval(null)
+            }}
+          >
+            Allow
+          </Button>
+        </>
+      }
+    >
+      <p style={{ margin: 0 }}>
+        An external AI client ({pendingAiApproval}) is requesting control of Rangmanch over MCP.
+      </p>
+    </Dialog>
+  )
+
   if (screen === 'studio' && project && activeLayerId) {
     return (
-      <StudioShell
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onGoHome={goHome}
-        project={project}
-        assetDataUrls={assetDataUrls}
-        activeLayerId={activeLayerId}
-        activeBrushId={activeBrushId}
-        currentFrame={currentFrame}
-        isPlaying={isPlaying}
-        loopPlayback={loopPlayback}
-        onionSkin={onionSkin}
-        brushColor={brushColor}
-        brushSize={brushSize}
-        brushOpacity={brushOpacity}
-        eraserSize={eraserSize}
-        eraserOpacity={eraserOpacity}
-        eraserMode={eraserMode}
-        recentColors={recentColors}
-        savedSwatches={savedSwatches}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        isDirty={isDirty}
-        onSave={(forceSaveAs) => void saveCurrentProject(forceSaveAs)}
-        onImportMedia={() => void importMediaDialog()}
-        onDropMediaPath={(p) => void importMediaPath(p)}
-        onSelectLayer={setActiveLayerId}
-        onSelectBrush={setActiveBrushId}
-        onSelectFrame={setCurrentFrame}
-        onTogglePlay={() => setIsPlaying(!isPlaying)}
-        onToggleLoop={() => setLoopPlayback(!loopPlayback)}
-        onToggleOnionSkin={() => setOnionSkin(!onionSkin)}
-        onRecordAudio={() => void handleRecordAudio()}
-        isRecordingAudio={isRecordingAudio}
-        externalError={micError || statusError}
-        onCommand={dispatchCommand}
-        onChangeColor={setBrushColor}
-        onSaveSwatch={saveSwatch}
-        onChangeBrushSize={setBrushSize}
-        onChangeBrushOpacity={setBrushOpacity}
-        onChangeEraserSize={setEraserSize}
-        onChangeEraserOpacity={setEraserOpacity}
-        onChangeEraserMode={setEraserMode}
-        onUndo={() => undo()}
-        onRedo={() => redo()}
-        onCommitStroke={(celId, size, opacity, points) =>
-          dispatchCommand({
-            type: 'stroke.add',
-            payload: {
-              celId,
-              brushId: activeBrushId,
-              color: brushColor,
-              size,
-              opacity: opacity / 100,
-              points
-            }
-          })
-        }
-        onCommitErase={(celId, size, opacity, points) =>
-          dispatchCommand({
-            type: 'stroke.erase',
-            payload: {
-              celId,
-              brushId: 'eraser-soft',
-              size,
-              opacity: opacity / 100,
-              points
-            }
-          })
-        }
-        onRemoveStroke={(celId, actionId) =>
-          dispatchCommand({
-            type: 'stroke.remove',
-            payload: { celId, actionId }
-          })
-        }
-      />
+      <>
+        <StudioShell
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onGoHome={goHome}
+          project={project}
+          assetDataUrls={assetDataUrls}
+          activeLayerId={activeLayerId}
+          activeBrushId={activeBrushId}
+          currentFrame={currentFrame}
+          isPlaying={isPlaying}
+          loopPlayback={loopPlayback}
+          onionSkin={onionSkin}
+          brushColor={brushColor}
+          brushSize={brushSize}
+          brushOpacity={brushOpacity}
+          eraserSize={eraserSize}
+          eraserOpacity={eraserOpacity}
+          eraserMode={eraserMode}
+          recentColors={recentColors}
+          savedSwatches={savedSwatches}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          isDirty={isDirty}
+          onSave={(forceSaveAs) => void saveCurrentProject(forceSaveAs)}
+          onImportMedia={() => void importMediaDialog()}
+          onDropMediaPath={(p) => void importMediaPath(p)}
+          onSelectLayer={setActiveLayerId}
+          onSelectBrush={setActiveBrushId}
+          onSelectFrame={setCurrentFrame}
+          onTogglePlay={() => setIsPlaying(!isPlaying)}
+          onToggleLoop={() => setLoopPlayback(!loopPlayback)}
+          onToggleOnionSkin={() => setOnionSkin(!onionSkin)}
+          onRecordAudio={() => void handleRecordAudio()}
+          isRecordingAudio={isRecordingAudio}
+          externalError={micError || statusError}
+          aiConnected={true}
+          aiPaused={aiPaused}
+          aiLogs={aiLogs}
+          onToggleAiPause={() => {
+            const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
+            const next = !aiPaused
+            setAiPaused(next)
+            void bridge?.setMcpPaused(next)
+          }}
+          onStopAi={() => {
+            const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
+            void bridge?.stopMcpAi()
+          }}
+          onDisconnectAi={() => {
+            const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
+            void bridge?.disconnectMcp()
+          }}
+          onCommand={dispatchCommand}
+          onChangeColor={setBrushColor}
+          onSaveSwatch={saveSwatch}
+          onChangeBrushSize={setBrushSize}
+          onChangeBrushOpacity={setBrushOpacity}
+          onChangeEraserSize={setEraserSize}
+          onChangeEraserOpacity={setEraserOpacity}
+          onChangeEraserMode={setEraserMode}
+          onUndo={() => undo()}
+          onRedo={() => redo()}
+          onCommitStroke={(celId, size, opacity, points) =>
+            dispatchCommand({
+              type: 'stroke.add',
+              payload: {
+                celId,
+                brushId: activeBrushId,
+                color: brushColor,
+                size,
+                opacity: opacity / 100,
+                points
+              }
+            })
+          }
+          onCommitErase={(celId, size, opacity, points) =>
+            dispatchCommand({
+              type: 'stroke.erase',
+              payload: {
+                celId,
+                brushId: 'eraser-soft',
+                size,
+                opacity: opacity / 100,
+                points
+              }
+            })
+          }
+          onRemoveStroke={(celId, actionId) =>
+            dispatchCommand({
+              type: 'stroke.remove',
+              payload: { celId, actionId }
+            })
+          }
+        />
+        {approvalModal}
+      </>
     )
   }
 
-  return <StartScreen theme={theme} onToggleTheme={toggleTheme} />
+  return (
+    <>
+      <StartScreen theme={theme} onToggleTheme={toggleTheme} />
+      {approvalModal}
+    </>
+  )
 }

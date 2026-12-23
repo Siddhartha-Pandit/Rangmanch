@@ -24,13 +24,16 @@ import {
   ZoomOut
 } from 'lucide-react'
 import { useEffect, useState, type JSX } from 'react'
+import type { McpActionLogEntry } from '../../../main/mcp/server'
 import type { Project, StrokePoint } from '../../../shared/schema'
 import type { SelectionShape } from '../../../shared/selection'
 import { StudioCanvas, type SelectionToolMode } from '../canvas/StudioCanvas'
+import { AIActivityPanel } from '../components/AIActivityPanel'
 import { BrushLibraryPanel } from '../components/BrushLibraryPanel'
 import { ColorPickerPanel } from '../components/ColorPickerPanel'
 import { ExportDialog } from '../components/ExportDialog'
 import { LayersPanel } from '../components/LayersPanel'
+import { SettingsDialog } from '../components/SettingsDialog'
 import { TimelinePanel } from '../components/TimelinePanel'
 import { Button, Dialog, SliderWithInput, ToolButton } from '../components/ui'
 import type { ThemeMode } from '../theme/tokens'
@@ -73,6 +76,12 @@ export interface StudioShellProps {
   onRecordAudio: () => void
   isRecordingAudio: boolean
   externalError?: string | null
+  aiConnected?: boolean
+  aiPaused?: boolean
+  aiLogs?: McpActionLogEntry[]
+  onToggleAiPause?: () => void
+  onStopAi?: () => void
+  onDisconnectAi?: () => void
   onCommand: (command: unknown) => { ok: boolean; error?: string }
   onChangeColor: (hex: string) => void
   onSaveSwatch: (hex: string) => void
@@ -133,6 +142,12 @@ export function StudioShell({
   onRecordAudio,
   isRecordingAudio,
   externalError,
+  aiConnected = false,
+  aiPaused = false,
+  aiLogs = [],
+  onToggleAiPause,
+  onStopAi,
+  onDisconnectAi,
   onCommand,
   onChangeColor,
   onSaveSwatch,
@@ -148,8 +163,9 @@ export function StudioShell({
   onRemoveStroke
 }: StudioShellProps): JSX.Element {
   const [activeTool, setActiveTool] = useState<StudioTool>('brush')
-  const [rightPanelMode, setRightPanelMode] = useState<'layers' | 'color' | 'brushes'>('layers')
+  const [rightPanelMode, setRightPanelMode] = useState<'layers' | 'color' | 'brushes' | 'ai'>('layers')
   const [exportOpen, setExportOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [previousColor, setPreviousColor] = useState(brushColor)
   const [rightOpen, setRightOpen] = useState(true)
   const [timelineOpen, setTimelineOpen] = useState(true)
@@ -291,7 +307,13 @@ export function StudioShell({
             <Bone size={20} />
             Manch
           </Button>
-          <ToolButton label="AI status" icon={<Bot size={20} />} />
+          <ToolButton
+            label="AI status"
+            data-testid="ai-status-btn"
+            active={rightPanelMode === 'ai'}
+            icon={<Bot size={20} />}
+            onClick={() => setRightPanelMode((m) => (m === 'ai' ? 'layers' : 'ai'))}
+          />
           <ToolButton
             label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
             data-testid="theme-toggle"
@@ -622,6 +644,16 @@ export function StudioShell({
                   setRightPanelMode('layers')
                 }}
               />
+            ) : rightPanelMode === 'ai' ? (
+              <AIActivityPanel
+                connected={aiConnected}
+                paused={aiPaused}
+                logs={aiLogs}
+                onTogglePause={() => onToggleAiPause?.()}
+                onStopAi={() => onStopAi?.()}
+                onUndoAi={onUndo}
+                onDisconnect={() => onDisconnectAi?.()}
+              />
             ) : (
               <LayersPanel
                 project={project}
@@ -663,6 +695,12 @@ export function StudioShell({
           return canvas ? canvas.toDataURL('image/png') : ''
         }}
         onClose={() => setExportOpen(false)}
+      />
+      <SettingsDialog
+        open={settingsOpen}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        onClose={() => setSettingsOpen(false)}
       />
     </div>
   )

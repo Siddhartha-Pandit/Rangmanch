@@ -1,7 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, session } from 'electron'
 import { join } from 'path'
 import type { Project } from '../shared/schema'
 import { ProjectExporter, type ExportFormat } from './export/exporter'
+import { RangmanchMcpServer } from './mcp/server'
+import { McpTokenStore } from './mcp/tokens'
 import { LocalProjectStorage, readRgmFile, writeRgmFileAtomic } from './rgm/storage'
 
 const isDev = Boolean(process.env['ELECTRON_RENDERER_URL'])
@@ -282,6 +284,94 @@ function registerIpcHandlers(storage: LocalProjectStorage): void {
 
   ipcMain.handle('export:cancel', async () => {
     exporter.cancel()
+    return { ok: true }
+  })
+
+  // MCP Server (off by default, 127.0.0.1 only)
+  const tokenStore = new McpTokenStore(app.getPath('userData'), safeStorage)
+  let pendingApprovalResolver: ((allowed: boolean) => void) | null = null
+  const pendingToolResolvers = new Map<
+    string,
+    { resolve: (val: unknown) => void; reject: (err: Error) => void }
+  >()
+
+  const mcpServer = new RangmanchMcpServer(tokenStore.getOrCreateToken(), {
+    onApprovalNeeded: async (clientInfo) => {
+      if (!mainWindowRef) return false
+      mainWindowRef.webContents.send('mcp:approval-request', clientInfo)
+      return new Promise<boolean>((resolve) => {
+        pendingApprovalResolver = resolve
+      })
+    },
+    onExecuteTool: async (name, args) => {
+      if (!mainWindowRef) throw new Error('Main window not available')
+      const reqId = `${Date.now()}-${Math.random()}`
+      return new Promise((resolve, reject) => {
+        pendingToolResolvers.set(reqId, { resolve, reject })
+        mainWindowRef!.webContents.send('mcp:tool-call', { reqId, name, args })
+      })
+    },
+    onLog: (entry) => {
+      mainWindowRef?.webContents.send('mcp:log', entry)
+    }
+  })
+
+  ipcMain.handle('mcp:status', async () => ({
+    running: mcpServer.isRunning(),
+    address: mcpServer.getAddress(),
+    token: tokenStore.getOrCreateToken()
+  }))
+
+  ipcMain.handle('mcp:toggle', async (_event, enabled: boolean) => {
+    if (enabled) {
+      const address = await mcpServer.start(0)
+      return { running: true, address, token: tokenStore.getOrCreateToken() }
+    }
+    await mcpServer.stop()
+    return { running: false, address: null, token: tokenStore.getOrCreateToken() }
+  })
+
+  ipcMain.handle('mcp:rotate-token', async () => {
+    const nextToken = tokenStore.rotateToken()
+    mcpServer.setToken(nextToken)
+    return { token: nextToken }
+  })
+
+  ipcMain.handle('mcp:approval-reply', async (_event, allowed: boolean) => {
+    pendingApprovalResolver?.(allowed)
+    pendingApprovalResolver = null
+    return { ok: true }
+  })
+
+  ipcMain.handle(
+    'mcp:tool-result',
+    async (_event, reqId: string, result: { ok: boolean; data?: unknown; error?: string }) => {
+      const pending = pendingToolResolvers.get(reqId)
+      if (!pending) return
+      pendingToolResolvers.delete(reqId)
+      if (result.ok) pending.resolve(result.data)
+      else pending.reject(new Error(result.error ?? 'Tool failed'))
+    }
+  )
+
+  ipcMain.handle('mcp:pause', async (_event, paused: boolean) => {
+    mcpServer.setPaused(paused)
+    return { ok: true }
+  })
+
+  ipcMain.handle('mcp:stop-ai', async () => {
+    mcpServer.stopAiWork()
+    return { ok: true }
+  })
+
+  ipcMain.handle('mcp:resume-ai', async () => {
+    mcpServer.resumeAiWork()
+    return { ok: true }
+  })
+
+  ipcMain.handle('mcp:disconnect', async () => {
+    mcpServer.disconnectAll()
+    await mcpServer.stop()
     return { ok: true }
   })
 }
