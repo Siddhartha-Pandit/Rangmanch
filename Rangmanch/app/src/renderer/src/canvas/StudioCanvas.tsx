@@ -6,21 +6,48 @@ export interface StudioCanvasProps {
   project: Project
   activeLayerId: string
   activeTool: string
+  eraserMode: 'partial' | 'whole'
   brushColor: string
-  brushSize: number
-  brushOpacity: number
+  toolSize: number
+  toolOpacity: number
   onCommitStroke: (celId: string, points: StrokePoint[]) => { ok: boolean; error?: string }
+  onCommitErase: (celId: string, points: StrokePoint[]) => { ok: boolean; error?: string }
+  onRemoveStroke: (celId: string, actionId: string) => { ok: boolean; error?: string }
+  onPickColor?: (hex: string) => void
   onDrawBlocked?: (message: string) => void
+}
+
+function hitTestAction(
+  points: StrokePoint[],
+  strokeSize: number,
+  x: number,
+  y: number,
+  eraserRadius: number
+): boolean {
+  const threshold = Math.max(8, strokeSize / 2 + eraserRadius)
+  const thresholdSq = threshold * threshold
+  for (const pt of points) {
+    const dx = pt.x - x
+    const dy = pt.y - y
+    if (dx * dx + dy * dy <= thresholdSq) {
+      return true
+    }
+  }
+  return false
 }
 
 export function StudioCanvas({
   project,
   activeLayerId,
   activeTool,
+  eraserMode,
   brushColor,
-  brushSize,
-  brushOpacity,
+  toolSize,
+  toolOpacity,
   onCommitStroke,
+  onCommitErase,
+  onRemoveStroke,
+  onPickColor,
   onDrawBlocked
 }: StudioCanvasProps): JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -49,10 +76,11 @@ export function StudioCanvas({
       for (const actionId of cel.actionIds) {
         const action = project.actions[actionId]
         const points = project.strokePoints[actionId]
-        if (!action || !points || action.type !== 'stroke') {
+        if (!action || !points || (action.type !== 'stroke' && action.type !== 'erase')) {
           continue
         }
         result.push({
+          mode: action.type,
           color: action.color,
           size: action.size,
           opacity: action.opacity * layer.opacity,
@@ -86,16 +114,27 @@ export function StudioCanvas({
         ? [
             ...committedStrokes,
             {
+              mode: activeTool === 'eraser' ? 'erase' : 'stroke',
               color: brushColor,
-              size: brushSize,
-              opacity: brushOpacity / 100,
+              size: toolSize,
+              opacity: toolOpacity / 100,
               points: activePointsRef.current
             }
           ]
         : committedStrokes
 
     renderer.render(project.width, project.height, project.background, allStrokes)
-  }, [project.width, project.height, project.background, committedStrokes, brushColor, brushSize, brushOpacity, liveVersion])
+  }, [
+    project.width,
+    project.height,
+    project.background,
+    committedStrokes,
+    activeTool,
+    brushColor,
+    toolSize,
+    toolOpacity,
+    liveVersion
+  ])
 
   const toCanvasPoint = useCallback(
     (e: PointerEvent<HTMLCanvasElement>): StrokePoint => {
@@ -117,8 +156,45 @@ export function StudioCanvas({
     [project.width, project.height]
   )
 
+  const eraseWholeStrokeAt = (pt: StrokePoint): void => {
+    if (!activeCelId) {
+      return
+    }
+    const cel = project.cels[activeCelId]
+    if (!cel) {
+      return
+    }
+    for (let i = cel.actionIds.length - 1; i >= 0; i--) {
+      const actionId = cel.actionIds[i]!
+      const action = project.actions[actionId]
+      const points = project.strokePoints[actionId]
+      if (!action || !points || action.type !== 'stroke') {
+        continue
+      }
+      if (hitTestAction(points, action.size, pt.x, pt.y, toolSize / 2)) {
+        onRemoveStroke(activeCelId, actionId)
+        break
+      }
+    }
+  }
+
   const handlePointerDown = (e: PointerEvent<HTMLCanvasElement>): void => {
-    if (activeTool !== 'brush' || !activeCelId) {
+    if (activeTool === 'eyedropper') {
+      const canvas = canvasRef.current
+      const renderer = rendererRef.current
+      if (canvas && renderer) {
+        const rect = canvas.getBoundingClientRect()
+        const nx = (e.clientX - rect.left) / Math.max(1, rect.width)
+        const ny = (e.clientY - rect.top) / Math.max(1, rect.height)
+        const picked = renderer.pickColorAt(nx, ny)
+        if (picked) {
+          onPickColor?.(picked)
+        }
+      }
+      return
+    }
+
+    if ((activeTool !== 'brush' && activeTool !== 'eraser') || !activeCelId) {
       return
     }
     const activeLayer = project.layers[activeLayerId]
@@ -126,9 +202,18 @@ export function StudioCanvas({
       onDrawBlocked?.('Unlock or show this layer to draw')
       return
     }
+
+    const pt = toCanvasPoint(e)
+    if (activeTool === 'eraser' && eraserMode === 'whole') {
+      e.currentTarget.setPointerCapture(e.pointerId)
+      setIsDrawing(true)
+      eraseWholeStrokeAt(pt)
+      return
+    }
+
     e.currentTarget.setPointerCapture(e.pointerId)
     strokeStartMsRef.current = performance.now()
-    activePointsRef.current = [toCanvasPoint(e)]
+    activePointsRef.current = [pt]
     setIsDrawing(true)
     setLiveVersion((v) => v + 1)
   }
@@ -137,12 +222,21 @@ export function StudioCanvas({
     if (!isDrawing) {
       return
     }
-    activePointsRef.current.push(toCanvasPoint(e))
+    const pt = toCanvasPoint(e)
+    if (activeTool === 'eraser' && eraserMode === 'whole') {
+      eraseWholeStrokeAt(pt)
+      return
+    }
+    activePointsRef.current.push(pt)
     setLiveVersion((v) => v + 1)
   }
 
   const finishStroke = (): void => {
     if (!isDrawing) {
+      return
+    }
+    if (activeTool === 'eraser' && eraserMode === 'whole') {
+      setIsDrawing(false)
       return
     }
     const points = [...activePointsRef.current]
@@ -151,7 +245,10 @@ export function StudioCanvas({
     setLiveVersion((v) => v + 1)
 
     if (activeCelId && points.length > 0) {
-      const res = onCommitStroke(activeCelId, points)
+      const res =
+        activeTool === 'eraser'
+          ? onCommitErase(activeCelId, points)
+          : onCommitStroke(activeCelId, points)
       if (!res.ok && res.error) {
         onDrawBlocked?.(res.error)
       }
@@ -172,7 +269,7 @@ export function StudioCanvas({
         border: '1px solid var(--rm-border)',
         borderRadius: '2px',
         touchAction: 'none',
-        cursor: activeTool === 'brush' ? 'crosshair' : 'default'
+        cursor: activeTool === 'brush' || activeTool === 'eraser' ? 'crosshair' : 'pointer'
       }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}

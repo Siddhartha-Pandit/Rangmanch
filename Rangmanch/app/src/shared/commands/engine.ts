@@ -408,7 +408,8 @@ export class CommandProcessor {
         }
       }
 
-      case 'stroke.add': {
+      case 'stroke.add':
+      case 'stroke.erase': {
         const cel = current.cels[command.payload.celId]
         if (!cel) {
           return { ok: false, error: `Cel "${command.payload.celId}" not found` }
@@ -429,11 +430,12 @@ export class CommandProcessor {
           return { ok: false, error: `Action "${actionId}" already exists` }
         }
 
+        const isErase = command.type === 'stroke.erase'
         const action: DrawingAction = {
           id: actionId,
-          type: 'stroke',
+          type: isErase ? 'erase' : 'stroke',
           brushId: command.payload.brushId,
-          color: command.payload.color,
+          color: isErase ? '#000000' : command.payload.color,
           size: command.payload.size,
           opacity: command.payload.opacity,
           seed: command.payload.seed ?? Math.floor(Math.random() * 2_147_483_647),
@@ -462,6 +464,46 @@ export class CommandProcessor {
               ...current.strokePoints,
               [actionId]: command.payload.points
             },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'stroke.remove': {
+        const cel = current.cels[command.payload.celId]
+        if (!cel) {
+          return { ok: false, error: `Cel "${command.payload.celId}" not found` }
+        }
+        const layer = current.layers[cel.layerId]
+        if (!layer) {
+          return { ok: false, error: `Layer "${cel.layerId}" not found` }
+        }
+        if (layer.locked || !layer.visible) {
+          return { ok: false, error: 'Unlock or show this layer to draw' }
+        }
+        const { actionId } = command.payload
+        if (!cel.actionIds.includes(actionId)) {
+          return { ok: false, error: `Action "${actionId}" not found in cel` }
+        }
+
+        const nextActions = { ...current.actions }
+        delete nextActions[actionId]
+        const nextStrokePoints = { ...current.strokePoints }
+        delete nextStrokePoints[actionId]
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: {
+              ...current.cels,
+              [cel.id]: {
+                ...cel,
+                actionIds: cel.actionIds.filter((id) => id !== actionId)
+              }
+            },
+            actions: nextActions,
+            strokePoints: nextStrokePoints,
             updatedAt: now
           }
         }

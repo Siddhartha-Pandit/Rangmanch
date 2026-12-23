@@ -78,6 +78,23 @@ test('Start screen, New project presets, and Studio shell in light and dark them
         await expect(stageInfo).toContainText('0 strokes')
         await window.getByTestId('redo-btn').click()
         await expect(stageInfo).toContainText('1 strokes')
+
+        // Brush & eraser keep separate size/opacity values
+        const sizeInput = window.getByLabel('Size value')
+        await sizeInput.fill('42')
+        await window.getByTestId('tool-eraser').click()
+        await expect(sizeInput).toHaveValue('28')
+        await sizeInput.fill('60')
+        await window.getByTestId('tool-brush').click()
+        await expect(sizeInput).toHaveValue('42')
+
+        // Color picker syncs HEX, RGB, HSB, and HSL
+        await window.getByTestId('color-swatch-btn').click()
+        await expect(window.getByTestId('color-picker-panel')).toBeVisible()
+        await window.getByTestId('color-hex-input').fill('#1F4E9A')
+        await expect(window.getByTestId('color-r-input')).toHaveValue('31')
+        await expect(window.getByTestId('color-g-input')).toHaveValue('78')
+        await expect(window.getByTestId('color-b-input')).toHaveValue('154')
       }
 
       await window.getByTestId('home-btn').click()

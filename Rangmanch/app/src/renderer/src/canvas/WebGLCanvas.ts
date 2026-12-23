@@ -1,6 +1,7 @@
 import type { StrokePoint } from '../../../shared/schema'
 
 export interface RenderStroke {
+  mode?: 'stroke' | 'erase'
   color: string
   size: number
   opacity: number
@@ -178,7 +179,7 @@ export class WebGLCanvas {
   render(
     canvasWidth: number,
     canvasHeight: number,
-    background: string | null,
+    _background: string | null,
     strokes: RenderStroke[]
   ): void {
     const gl = this.gl
@@ -187,12 +188,7 @@ export class WebGLCanvas {
     }
 
     gl.viewport(0, 0, gl.canvas.width, gl.canvas.height)
-    if (background) {
-      const [r, g, b, a] = parseHexRgba(background, 1)
-      gl.clearColor(r, g, b, a)
-    } else {
-      gl.clearColor(0, 0, 0, 0)
-    }
+    gl.clearColor(0, 0, 0, 0)
     gl.clear(gl.COLOR_BUFFER_BIT)
 
     gl.useProgram(this.program)
@@ -206,11 +202,41 @@ export class WebGLCanvas {
       if (verts.length === 0) {
         continue
       }
-      const [r, g, b, a] = parseHexRgba(stroke.color, stroke.opacity)
-      gl.uniform4f(this.colorLoc, r, g, b, a)
+      if (stroke.mode === 'erase') {
+        gl.blendFuncSeparate(
+          gl.ZERO,
+          gl.ONE_MINUS_SRC_ALPHA,
+          gl.ZERO,
+          gl.ONE_MINUS_SRC_ALPHA
+        )
+        gl.uniform4f(this.colorLoc, 0, 0, 0, stroke.opacity)
+      } else {
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+        const [r, g, b, a] = parseHexRgba(stroke.color, stroke.opacity)
+        gl.uniform4f(this.colorLoc, r, g, b, a)
+      }
       gl.bufferData(gl.ARRAY_BUFFER, verts, gl.DYNAMIC_DRAW)
       gl.drawArrays(gl.TRIANGLES, 0, verts.length / 2)
     }
+  }
+
+  pickColorAt(normalizedX: number, normalizedY: number): string | null {
+    const gl = this.gl
+    if (!gl) {
+      return null
+    }
+    const px = Math.max(0, Math.min(gl.canvas.width - 1, Math.round(normalizedX * gl.canvas.width)))
+    const py = Math.max(
+      0,
+      Math.min(gl.canvas.height - 1, Math.round((1 - normalizedY) * gl.canvas.height))
+    )
+    const pixel = new Uint8Array(4)
+    gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+    if ((pixel[3] ?? 0) === 0) {
+      return null
+    }
+    const toHex = (n: number): string => n.toString(16).padStart(2, '0').toUpperCase()
+    return `#${toHex(pixel[0] ?? 0)}${toHex(pixel[1] ?? 0)}${toHex(pixel[2] ?? 0)}`
   }
 
   dispose(): void {

@@ -22,14 +22,15 @@ import {
   Undo2,
   ZoomIn
 } from 'lucide-react'
-import { useState, type JSX } from 'react'
+import { useEffect, useState, type JSX } from 'react'
 import type { Project, StrokePoint } from '../../../shared/schema'
 import { StudioCanvas } from '../canvas/StudioCanvas'
+import { ColorPickerPanel } from '../components/ColorPickerPanel'
 import { Button, Panel, SliderWithInput, ToolButton } from '../components/ui'
 import type { ThemeMode } from '../theme/tokens'
 import './StudioShell.css'
 
-export type StudioTool = 'brush' | 'eraser' | 'smudge' | 'fill' | 'selection'
+export type StudioTool = 'brush' | 'eraser' | 'smudge' | 'fill' | 'selection' | 'eyedropper'
 
 export interface StudioShellProps {
   theme: ThemeMode
@@ -38,8 +39,22 @@ export interface StudioShellProps {
   project: Project
   activeLayerId: string
   brushColor: string
+  brushSize: number
+  brushOpacity: number
+  eraserSize: number
+  eraserOpacity: number
+  eraserMode: 'partial' | 'whole'
+  recentColors: string[]
+  savedSwatches: string[]
   canUndo: boolean
   canRedo: boolean
+  onChangeColor: (hex: string) => void
+  onSaveSwatch: (hex: string) => void
+  onChangeBrushSize: (size: number) => void
+  onChangeBrushOpacity: (opacity: number) => void
+  onChangeEraserSize: (size: number) => void
+  onChangeEraserOpacity: (opacity: number) => void
+  onChangeEraserMode: (mode: 'partial' | 'whole') => void
   onUndo: () => void
   onRedo: () => void
   onCommitStroke: (
@@ -48,6 +63,13 @@ export interface StudioShellProps {
     brushOpacity: number,
     points: StrokePoint[]
   ) => { ok: boolean; error?: string }
+  onCommitErase: (
+    celId: string,
+    eraserSize: number,
+    eraserOpacity: number,
+    points: StrokePoint[]
+  ) => { ok: boolean; error?: string }
+  onRemoveStroke: (celId: string, actionId: string) => { ok: boolean; error?: string }
 }
 
 export function StudioShell({
@@ -57,18 +79,61 @@ export function StudioShell({
   project,
   activeLayerId,
   brushColor,
+  brushSize,
+  brushOpacity,
+  eraserSize,
+  eraserOpacity,
+  eraserMode,
+  recentColors,
+  savedSwatches,
   canUndo,
   canRedo,
+  onChangeColor,
+  onSaveSwatch,
+  onChangeBrushSize,
+  onChangeBrushOpacity,
+  onChangeEraserSize,
+  onChangeEraserOpacity,
+  onChangeEraserMode,
   onUndo,
   onRedo,
-  onCommitStroke
+  onCommitStroke,
+  onCommitErase,
+  onRemoveStroke
 }: StudioShellProps): JSX.Element {
   const [activeTool, setActiveTool] = useState<StudioTool>('brush')
-  const [brushSize, setBrushSize] = useState(16)
-  const [brushOpacity, setBrushOpacity] = useState(100)
+  const [colorPickerOpen, setColorPickerOpen] = useState(false)
+  const [previousColor, setPreviousColor] = useState(brushColor)
   const [rightOpen, setRightOpen] = useState(true)
   const [timelineOpen, setTimelineOpen] = useState(true)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
+
+  const isEraser = activeTool === 'eraser'
+  const currentSize = isEraser ? eraserSize : brushSize
+  const currentOpacity = isEraser ? eraserOpacity : brushOpacity
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent): void => {
+      const target = e.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+        return
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        if (e.shiftKey) onRedo()
+        else onUndo()
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault()
+        onRedo()
+      } else if (e.key.toLowerCase() === 'b') {
+        setActiveTool('brush')
+      } else if (e.key.toLowerCase() === 'e') {
+        setActiveTool('eraser')
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onUndo, onRedo])
 
   return (
     <div className="rm-studio" data-testid="studio-shell">
@@ -141,6 +206,7 @@ export function StudioShell({
             <ToolButton
               label="Brush"
               shortcut="B"
+              data-testid="tool-brush"
               active={activeTool === 'brush'}
               icon={<Brush size={20} />}
               onClick={() => setActiveTool('brush')}
@@ -148,6 +214,7 @@ export function StudioShell({
             <ToolButton
               label="Eraser"
               shortcut="E"
+              data-testid="tool-eraser"
               active={activeTool === 'eraser'}
               icon={<Eraser size={20} />}
               onClick={() => setActiveTool('eraser')}
@@ -178,9 +245,14 @@ export function StudioShell({
           <button
             type="button"
             className="rm-color-swatch-btn"
+            data-testid="color-swatch-btn"
             aria-label="Color picker"
             title="Color picker"
-            style={{ backgroundColor: 'var(--rm-primary)' }}
+            style={{ backgroundColor: brushColor }}
+            onClick={() => {
+              setPreviousColor(brushColor)
+              setColorPickerOpen((v) => !v)
+            }}
           />
         </aside>
 
@@ -188,20 +260,38 @@ export function StudioShell({
           <div className="rm-brush-strip">
             <SliderWithInput
               label="Size"
-              value={brushSize}
+              value={currentSize}
               min={1}
               max={1000}
               unit="px"
-              onChange={setBrushSize}
+              onChange={(v) => (isEraser ? onChangeEraserSize(v) : onChangeBrushSize(v))}
             />
             <SliderWithInput
               label="Opacity"
-              value={brushOpacity}
+              value={currentOpacity}
               min={1}
               max={100}
               unit="%"
-              onChange={setBrushOpacity}
+              onChange={(v) => (isEraser ? onChangeEraserOpacity(v) : onChangeBrushOpacity(v))}
             />
+            {isEraser ? (
+              <div className="rm-topbar-group" role="group" aria-label="Eraser mode">
+                <Button
+                  variant={eraserMode === 'partial' ? 'primary' : 'secondary'}
+                  data-testid="eraser-partial-btn"
+                  onClick={() => onChangeEraserMode('partial')}
+                >
+                  Partial
+                </Button>
+                <Button
+                  variant={eraserMode === 'whole' ? 'primary' : 'secondary'}
+                  data-testid="eraser-whole-btn"
+                  onClick={() => onChangeEraserMode('whole')}
+                >
+                  Whole stroke
+                </Button>
+              </div>
+            ) : null}
             <span className="rm-empty-hint rm-tabular" data-testid="studio-stage-info">
               {project.name} · {project.width} × {project.height} ·{' '}
               {Object.keys(project.actions).length} strokes
@@ -218,12 +308,21 @@ export function StudioShell({
               project={project}
               activeLayerId={activeLayerId}
               activeTool={activeTool}
+              eraserMode={eraserMode}
               brushColor={brushColor}
-              brushSize={brushSize}
-              brushOpacity={brushOpacity}
+              toolSize={currentSize}
+              toolOpacity={currentOpacity}
               onCommitStroke={(celId, points) =>
                 onCommitStroke(celId, brushSize, brushOpacity, points)
               }
+              onCommitErase={(celId, points) =>
+                onCommitErase(celId, eraserSize, eraserOpacity, points)
+              }
+              onRemoveStroke={onRemoveStroke}
+              onPickColor={(hex) => {
+                onChangeColor(hex)
+                setActiveTool('brush')
+              }}
               onDrawBlocked={(msg) => setStatusMessage(msg)}
             />
           </div>
@@ -231,12 +330,25 @@ export function StudioShell({
 
         {rightOpen ? (
           <aside className="rm-right-col" data-testid="studio-right-col">
-            <Panel
-              title="Layers"
-              actions={<ToolButton label="Add layer" icon={<Plus size={20} />} />}
-            >
-              <p className="rm-empty-hint">Layer 1 (Drawing)</p>
-            </Panel>
+            {colorPickerOpen ? (
+              <ColorPickerPanel
+                color={brushColor}
+                previousColor={previousColor}
+                recentColors={recentColors}
+                savedSwatches={savedSwatches}
+                eyedropperActive={activeTool === 'eyedropper'}
+                onChangeColor={onChangeColor}
+                onSaveSwatch={onSaveSwatch}
+                onActivateEyedropper={() => setActiveTool('eyedropper')}
+              />
+            ) : (
+              <Panel
+                title="Layers"
+                actions={<ToolButton label="Add layer" icon={<Plus size={20} />} />}
+              >
+                <p className="rm-empty-hint">Layer 1 (Drawing)</p>
+              </Panel>
+            )}
           </aside>
         ) : null}
       </div>

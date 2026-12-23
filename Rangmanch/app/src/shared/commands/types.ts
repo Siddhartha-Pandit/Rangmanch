@@ -91,6 +91,29 @@ export const addStrokeCommandSchema = z.object({
   })
 })
 
+export const eraseStrokeCommandSchema = z.object({
+  type: z.literal('stroke.erase'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionId: uuidSchema.optional(),
+    celId: uuidSchema,
+    brushId: z.string().min(1).default('eraser-soft'),
+    size: z.number().min(1).max(1000),
+    opacity: z.number().min(0.01).max(1),
+    seed: z.number().int().optional(),
+    points: z.array(pointSchema).min(1)
+  })
+})
+
+export const removeStrokeCommandSchema = z.object({
+  type: z.literal('stroke.remove'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    actionId: uuidSchema
+  })
+})
+
 export const commandSchema = z.discriminatedUnion('type', [
   addLayerCommandSchema,
   deleteLayerCommandSchema,
@@ -98,7 +121,9 @@ export const commandSchema = z.discriminatedUnion('type', [
   reorderLayerCommandSchema,
   updateLayerCommandSchema,
   updateProjectCommandSchema,
-  addStrokeCommandSchema
+  addStrokeCommandSchema,
+  eraseStrokeCommandSchema,
+  removeStrokeCommandSchema
 ])
 
 export type AppCommand = z.infer<typeof commandSchema>

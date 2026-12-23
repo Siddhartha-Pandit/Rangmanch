@@ -1,9 +1,9 @@
 # Rangmanch: progress
 
 ## Current position
-- **Current step:** 6. Basic tools
-- **Last finished task:** 5.3 Connect Pointer Events (mouse, touch, stylus pressure & tilt) in `StudioCanvas` and verify drawing stores stroke data and passes tests
-- **Next action:** implement Step 6 (Eraser partial/whole-stroke, separate brush/eraser size & opacity, color picker HEX/RGB/HSB/HSL + swatches + eyedropper)
+- **Current step:** 7. Save and open
+- **Last finished task:** 6.3 Build `ColorPickerPanel` (color square/wheel, HEX, RGB, HSB, HSL synced conversion, eyedropper, recent & saved swatches) and verify with unit + E2E tests
+- **Next action:** implement Step 7 (`.rgm` zip save/open with `fflate`, recent files, autosave, recovery dialog, and `.rgm` file association)
 - **Last updated:** 2026-12-23
 
 ## Steps
@@ -16,8 +16,8 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 3 | Design and Studio shell | Done | `npm run typecheck`, `npm run build`, `npm test` (9/9), `npm run test:e2e` (1/1) |
 | 4 | Start and New project | Done | `npm run typecheck`, `npm run build`, `npm test` (11/11), `npm run test:e2e` (1/1) |
 | 5 | Canvas and first pen | Done | `npm run typecheck`, `npm run build`, `npm test` (12/12), `npm run test:e2e` (1/1) |
-| 6 | Basic tools | In progress | |
-| 7 | Save and open | Not started | |
+| 6 | Basic tools | Done | `npm run typecheck`, `npm run build`, `npm test` (15/15), `npm run test:e2e` (1/1) |
+| 7 | Save and open | In progress | |
 | 8 | Layers | Not started | |
 | 9 | Selection and fill | Not started | |
 | 10 | Brush engine | Not started | |
@@ -35,9 +35,9 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 22 | Deploy | Not started | |
 
 ## Tasks for the current step
-- [ ] 6.1 Add `stroke.erase` (partial) and `stroke.remove` (whole-stroke) commands in `CommandProcessor` with unit tests
-- [ ] 6.2 Implement separate brush/eraser size & opacity state, eraser mode toggle (partial vs whole-stroke), and keyboard shortcuts
-- [ ] 6.3 Build `ColorPickerPanel` (color square/wheel, HEX, RGB, HSB, HSL synced conversion, eyedropper, recent & saved swatches) and verify with unit + E2E tests
+- [ ] 7.1 Install `fflate` and implement `.rgm` zip serializer/deserializer (`src/main/rgm/archive.ts`) with mimetype-first, manifest sha256, binary `.bin` stroke points, zip-slip/oversized guards, and atomic temp-file save
+- [ ] 7.2 Add Electron IPC handlers for Save, Save As, Open, Recent files (`recent.json`), Autosave (`autosave/`), and `.rgm` file association
+- [ ] 7.3 Build `RecoveryDialog` + wire Start/Studio Save & Open flows + add unit & E2E tests for round-trip reopen and crash recovery
 
 ## Waiting for the user
 None.

@@ -22,6 +22,13 @@ interface ProjectStoreState {
   processor: CommandProcessor | null
   activeLayerId: string | null
   brushColor: string
+  brushSize: number
+  brushOpacity: number
+  eraserSize: number
+  eraserOpacity: number
+  eraserMode: 'partial' | 'whole'
+  recentColors: string[]
+  savedSwatches: string[]
   recentProjects: RecentProjectItem[]
   createProject: (options: CreateProjectOptions) => Project
   dispatchCommand: (rawCommand: unknown) => CommandResult
@@ -30,6 +37,12 @@ interface ProjectStoreState {
   canUndo: () => boolean
   canRedo: () => boolean
   setBrushColor: (color: string) => void
+  setBrushSize: (size: number) => void
+  setBrushOpacity: (opacity: number) => void
+  setEraserSize: (size: number) => void
+  setEraserOpacity: (opacity: number) => void
+  setEraserMode: (mode: 'partial' | 'whole') => void
+  saveSwatch: (color: string) => void
   goHome: () => void
   removeRecentProject: (path: string) => void
 }
@@ -39,7 +52,14 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   project: null,
   processor: null,
   activeLayerId: null,
-  brushColor: '#1E1E22',
+  brushColor: '#B4233C',
+  brushSize: 16,
+  brushOpacity: 100,
+  eraserSize: 28,
+  eraserOpacity: 100,
+  eraserMode: 'partial',
+  recentColors: ['#B4233C', '#1F4E9A', '#1E1E22'],
+  savedSwatches: ['#B4233C', '#1F4E9A', '#1E7A46', '#1E1E22', '#FFFFFF'],
   recentProjects: [],
 
   createProject: (options) => {
@@ -94,7 +114,30 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
   canRedo: () => get().processor?.canRedo() ?? false,
 
-  setBrushColor: (color) => set({ brushColor: color }),
+  setBrushColor: (color) =>
+    set((state) => ({
+      brushColor: color,
+      recentColors: [color, ...state.recentColors.filter((c) => c !== color)].slice(0, 12)
+    })),
+
+  setBrushSize: (size) => set({ brushSize: Math.min(1000, Math.max(1, Math.round(size))) }),
+
+  setBrushOpacity: (opacity) =>
+    set({ brushOpacity: Math.min(100, Math.max(1, Math.round(opacity))) }),
+
+  setEraserSize: (size) => set({ eraserSize: Math.min(1000, Math.max(1, Math.round(size))) }),
+
+  setEraserOpacity: (opacity) =>
+    set({ eraserOpacity: Math.min(100, Math.max(1, Math.round(opacity))) }),
+
+  setEraserMode: (mode) => set({ eraserMode: mode }),
+
+  saveSwatch: (color) =>
+    set((state) => ({
+      savedSwatches: state.savedSwatches.includes(color)
+        ? state.savedSwatches
+        : [...state.savedSwatches, color]
+    })),
 
   goHome: () => {
     set({ screen: 'start' })

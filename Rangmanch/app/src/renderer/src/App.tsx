@@ -17,6 +17,20 @@ export function App(): JSX.Element {
   const project = useProjectStore((s) => s.project)
   const activeLayerId = useProjectStore((s) => s.activeLayerId)
   const brushColor = useProjectStore((s) => s.brushColor)
+  const brushSize = useProjectStore((s) => s.brushSize)
+  const brushOpacity = useProjectStore((s) => s.brushOpacity)
+  const eraserSize = useProjectStore((s) => s.eraserSize)
+  const eraserOpacity = useProjectStore((s) => s.eraserOpacity)
+  const eraserMode = useProjectStore((s) => s.eraserMode)
+  const recentColors = useProjectStore((s) => s.recentColors)
+  const savedSwatches = useProjectStore((s) => s.savedSwatches)
+  const setBrushColor = useProjectStore((s) => s.setBrushColor)
+  const saveSwatch = useProjectStore((s) => s.saveSwatch)
+  const setBrushSize = useProjectStore((s) => s.setBrushSize)
+  const setBrushOpacity = useProjectStore((s) => s.setBrushOpacity)
+  const setEraserSize = useProjectStore((s) => s.setEraserSize)
+  const setEraserOpacity = useProjectStore((s) => s.setEraserOpacity)
+  const setEraserMode = useProjectStore((s) => s.setEraserMode)
   const dispatchCommand = useProjectStore((s) => s.dispatchCommand)
   const undo = useProjectStore((s) => s.undo)
   const redo = useProjectStore((s) => s.redo)
@@ -39,21 +53,53 @@ export function App(): JSX.Element {
         project={project}
         activeLayerId={activeLayerId}
         brushColor={brushColor}
+        brushSize={brushSize}
+        brushOpacity={brushOpacity}
+        eraserSize={eraserSize}
+        eraserOpacity={eraserOpacity}
+        eraserMode={eraserMode}
+        recentColors={recentColors}
+        savedSwatches={savedSwatches}
         canUndo={canUndo}
         canRedo={canRedo}
+        onChangeColor={setBrushColor}
+        onSaveSwatch={saveSwatch}
+        onChangeBrushSize={setBrushSize}
+        onChangeBrushOpacity={setBrushOpacity}
+        onChangeEraserSize={setEraserSize}
+        onChangeEraserOpacity={setEraserOpacity}
+        onChangeEraserMode={setEraserMode}
         onUndo={() => undo()}
         onRedo={() => redo()}
-        onCommitStroke={(celId, brushSize, brushOpacity, points) =>
+        onCommitStroke={(celId, size, opacity, points) =>
           dispatchCommand({
             type: 'stroke.add',
             payload: {
               celId,
               brushId: 'pen-gel',
               color: brushColor,
-              size: brushSize,
-              opacity: brushOpacity / 100,
+              size,
+              opacity: opacity / 100,
               points
             }
+          })
+        }
+        onCommitErase={(celId, size, opacity, points) =>
+          dispatchCommand({
+            type: 'stroke.erase',
+            payload: {
+              celId,
+              brushId: 'eraser-soft',
+              size,
+              opacity: opacity / 100,
+              points
+            }
+          })
+        }
+        onRemoveStroke={(celId, actionId) =>
+          dispatchCommand({
+            type: 'stroke.remove',
+            payload: { celId, actionId }
           })
         }
       />
