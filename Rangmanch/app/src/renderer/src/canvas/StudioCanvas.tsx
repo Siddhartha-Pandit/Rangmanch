@@ -10,7 +10,7 @@ import {
   pathToSvgD,
   subpathToSvgD
 } from '../../../shared/paths'
-import { computeWorldBones, deformStrokePoints } from '../../../shared/rigging'
+import { computeWorldBones, deformPathData, deformStrokePoints } from '../../../shared/rigging'
 import { extractPlanarRegions, pointInPolygon, type PlanarRegion } from '../../../shared/vectorOps'
 import type { PathData, PathNode, Project, StrokePoint, TextData } from '../../../shared/schema'
 import type { SelectionShape } from '../../../shared/selection'
@@ -186,7 +186,14 @@ export function StudioCanvas({
           continue
         }
         if (action.type === 'path') {
-          const pathData = project.paths?.[actionId]
+          const rawPath = project.paths?.[actionId]
+          const celLayer = project.layers[cel.layerId]
+          const rig = celLayer?.rigId ? project.rigs[celLayer.rigId] : undefined
+          const weights = celLayer?.rigId ? project.weights[celLayer.rigId] ?? [] : []
+          const pathData =
+            rawPath && rig && weights.length > 0
+              ? deformPathData(actionId, rawPath, rig, weights, project.keyframes, currentFrame)
+              : rawPath
           if (pathData && pathData.stroke && pathData.stroke.size > 0) {
             for (const sp of pathData.subpaths) {
               const pts = flattenSubpath(sp, pathData.widthProfile, pathData.stroke.ends)

@@ -1,5 +1,5 @@
 import { evaluateKeyframeProperty } from './keyframes'
-import type { Bone, Keyframe, Rig, StrokePoint, Weight } from './schema'
+import type { Bone, Keyframe, PathData, Rig, StrokePoint, Weight } from './schema'
 
 export interface WorldBone {
   bone: Bone
@@ -226,4 +226,110 @@ export function solveIkAngles(
     angles[id] = b.angle
   }
   return angles
+}
+
+export function computeAutoPathWeights(
+  rig: Rig,
+  pathItems: Array<{ actionId: string; path: PathData }>,
+  maxDistance = 120
+): Weight[] {
+  const restBones = computeWorldBones(rig, [], 1, true)
+  const weights: Weight[] = []
+
+  for (const { actionId, path } of pathItems) {
+    for (const sp of path.subpaths) {
+      for (const node of sp.nodes) {
+        const candidates: Array<{ boneId: string; w: number }> = []
+        for (const wb of restBones.values()) {
+          const dist = pointToSegmentDistance(node.x, node.y, wb.startX, wb.startY, wb.endX, wb.endY)
+          if (dist <= maxDistance) {
+            candidates.push({ boneId: wb.bone.id, w: 1 / (dist + 4) })
+          }
+        }
+        if (candidates.length === 0) continue
+        candidates.sort((a, b) => b.w - a.w)
+        const top = candidates.slice(0, 4)
+        const sum = top.reduce((acc, c) => acc + c.w, 0)
+        weights.push({
+          actionId,
+          nodeId: node.id,
+          boneIds: top.map((c) => c.boneId),
+          values: top.map((c) => c.w / sum)
+        })
+      }
+    }
+  }
+  return weights
+}
+
+export function deformPathData(
+  actionId: string,
+  pathData: PathData,
+  rig: Rig,
+  weights: Weight[],
+  keyframes: Keyframe[],
+  frame: number
+): PathData {
+  if (rig.bones.length === 0 || weights.length === 0) return pathData
+  const restBones = computeWorldBones(rig, [], 1, true)
+  const posedBones = computeWorldBones(rig, keyframes, frame, false)
+
+  const weightByNode = new Map<string, Weight>()
+  for (const w of weights) {
+    if (w.actionId === actionId && w.nodeId) {
+      weightByNode.set(w.nodeId, w)
+    }
+  }
+  if (weightByNode.size === 0) return pathData
+
+  return {
+    ...pathData,
+    subpaths: pathData.subpaths.map((sp) => ({
+      ...sp,
+      nodes: sp.nodes.map((node) => {
+        const w = weightByNode.get(node.id)
+        if (!w || w.boneIds.length === 0) return node
+
+        let outX = 0
+        let outY = 0
+        let rotInX = 0
+        let rotInY = 0
+        let rotOutX = 0
+        let rotOutY = 0
+        let totalW = 0
+
+        for (let k = 0; k < w.boneIds.length; k++) {
+          const bid = w.boneIds[k]!
+          const bw = w.values[k] ?? 0
+          const rb = restBones.get(bid)
+          const pb = posedBones.get(bid)
+          if (!rb || !pb || bw <= 0) continue
+
+          const dAngle = pb.worldAngleRad - rb.worldAngleRad
+          const cos = Math.cos(dAngle)
+          const sin = Math.sin(dAngle)
+          const lx = node.x - rb.startX
+          const ly = node.y - rb.startY
+          outX += (pb.startX + lx * cos - ly * sin) * bw
+          outY += (pb.startY + lx * sin + ly * cos) * bw
+          rotInX += (node.inX * cos - node.inY * sin) * bw
+          rotInY += (node.inX * sin + node.inY * cos) * bw
+          rotOutX += (node.outX * cos - node.outY * sin) * bw
+          rotOutY += (node.outX * sin + node.outY * cos) * bw
+          totalW += bw
+        }
+
+        if (totalW <= 0) return node
+        return {
+          ...node,
+          x: outX / totalW,
+          y: outY / totalW,
+          inX: rotInX / totalW,
+          inY: rotInY / totalW,
+          outX: rotOutX / totalW,
+          outY: rotOutY / totalW
+        }
+      })
+    }))
+  }
 }

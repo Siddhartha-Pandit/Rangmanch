@@ -20,7 +20,7 @@ import {
   setNodeKind,
   transformPathData
 } from '../paths'
-import { computeAutoWeights, wouldCreateBoneCycle } from '../rigging'
+import { computeAutoPathWeights, computeAutoWeights, wouldCreateBoneCycle } from '../rigging'
 import { splitStrokeBySelection, transformStrokePoints } from '../selection'
 import {
   booleanOpPaths,
@@ -1498,13 +1498,19 @@ export class CommandProcessor {
         }
         const layerCels = Object.values(current.cels).filter((c) => c.layerId === layer.id)
         const actionPoints: Array<{ actionId: string; points: StrokePoint[] }> = []
+        const pathItems: Array<{ actionId: string; path: NonNullable<typeof current.paths[string]> }> = []
         for (const cel of layerCels) {
           for (const aid of cel.actionIds) {
             const pts = current.strokePoints[aid]
             if (pts) actionPoints.push({ actionId: aid, points: pts })
+            const pd = current.paths[aid]
+            if (pd) pathItems.push({ actionId: aid, path: pd })
           }
         }
-        const computed = computeAutoWeights(rig, actionPoints, command.payload.maxDistance)
+        const computed = [
+          ...computeAutoWeights(rig, actionPoints, command.payload.maxDistance),
+          ...computeAutoPathWeights(rig, pathItems, command.payload.maxDistance)
+        ]
         return {
           ok: true,
           project: {

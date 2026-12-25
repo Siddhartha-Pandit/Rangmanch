@@ -40,12 +40,12 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 27 | Path brush and appearance | Done | `npm run typecheck`, `npm run build`, `npm test` (46/46), `npm run test:e2e` (1/1) |
 | 28 | Shape builder, live paint and pathfinder | Done | `npm run typecheck`, `npm run build`, `npm test` (48/48), `npm run test:e2e` (1/1) |
 | 29 | Text | Done | `npm run typecheck`, `npm run build`, `npm test` (49/49), `npm run test:e2e` (1/1) |
-| 30 | Rigging and release check | In progress | |
+| 30 | Rigging and release check | Done | `npm run typecheck`, `npm run build`, `npm test` (50/50), `npm run test:e2e` (1/1), `npm run dist:dir` (`dist/win-unpacked/Rangmanch.exe`) |
  
 ## Tasks for the current step
-- [ ] 30.1 Support bone weights on path nodes (`Weight.nodeId` in `rigging.ts` + `rig.autoWeights` + `StudioCanvas` path deformation)
-- [ ] 30.2 Support vector paths, region fills, and text in SVG/MP4 export (`src/main/export/exporter.ts`)
-- [ ] 30.3 Run full test suite (`typecheck`, `build`, `npm test`, `npm run test:e2e`) and `npm run dist:dir` installer check
+- [x] 30.1 Support bone weights on path nodes (`Weight.nodeId` in `rigging.ts` + `rig.autoWeights` + `StudioCanvas` path deformation)
+- [x] 30.2 Support vector paths, region fills, and text in SVG/MP4 export (`src/main/export/exporter.ts`)
+- [x] 30.3 Run full test suite (`typecheck`, `build`, `npm test`, `npm run test:e2e`) and `npm run dist:dir` installer check
  
 ## Tasks completed for step 22
 - [x] 22.1 Add `electron-builder.yml` (Windows NSIS, macOS DMG, Linux AppImage, `.rgm` file association) and `package.json` dist scripts

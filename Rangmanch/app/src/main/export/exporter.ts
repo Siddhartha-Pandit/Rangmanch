@@ -3,6 +3,7 @@ import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import { evaluateCameraAtFrame, evaluateLayerAtFrame } from '../../shared/keyframes'
+import { pathToSvgD } from '../../shared/paths'
 import type { Project } from '../../shared/schema'
 
 export type ExportFormat = 'mp4' | 'gif' | 'png-sequence' | 'png' | 'svg'
@@ -89,6 +90,28 @@ export function buildProjectSvg(
     )
     for (const actionId of cel.actionIds) {
       const action = project.actions[actionId]
+      const pathData = project.paths?.[actionId]
+      if (action?.type === 'path' && pathData) {
+        const d = pathToSvgD(pathData)
+        if (d) {
+          const fillAttr = pathData.fill ?? 'none'
+          const strokeAttr = pathData.stroke ? pathData.stroke.color : 'none'
+          const strokeW = pathData.stroke ? pathData.stroke.size : 0
+          const opacityAttr = pathData.stroke ? pathData.stroke.opacity : 1
+          parts.push(
+            `<path d="${d}" fill="${fillAttr}" fill-rule="evenodd" stroke="${strokeAttr}" stroke-width="${strokeW}" opacity="${opacityAttr}" stroke-linecap="round" stroke-linejoin="round" />`
+          )
+        }
+        continue
+      }
+      const textData = project.texts?.[actionId]
+      if (action?.type === 'text' && textData) {
+        const anchor = textData.align === 'center' ? 'middle' : textData.align === 'right' ? 'end' : 'start'
+        parts.push(
+          `<text x="${textData.x.toFixed(2)}" y="${textData.y.toFixed(2)}" fill="${textData.color}" font-size="${textData.size}" font-family="${escapeXml(textData.fontId)}" letter-spacing="${textData.spacing}" text-anchor="${anchor}">${escapeXml(textData.content)}</text>`
+        )
+        continue
+      }
       const points = project.strokePoints[actionId]
       if (!action || !points || points.length === 0 || action.type !== 'stroke') continue
 
