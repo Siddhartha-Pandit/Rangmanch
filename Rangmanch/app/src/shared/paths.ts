@@ -165,22 +165,153 @@ export function hitTestPath(path: PathData, x: number, y: number, tolerance = 14
   return false
 }
 
+export interface OrientedBounds {
+  cx: number
+  cy: number
+  width: number
+  height: number
+  angleDeg: number
+  corners: [
+    { x: number; y: number },
+    { x: number; y: number },
+    { x: number; y: number },
+    { x: number; y: number }
+  ]
+}
+
+export function getOrientedPathsBounds(paths: PathData[], overrideAngleDeg?: number): OrientedBounds {
+  if (paths.length === 0) {
+    return {
+      cx: 0,
+      cy: 0,
+      width: 0,
+      height: 0,
+      angleDeg: 0,
+      corners: [
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+        { x: 0, y: 0 }
+      ]
+    }
+  }
+  const angleDeg = overrideAngleDeg ?? paths[0]!.boxAngleDeg ?? 0
+  const rad = (angleDeg * Math.PI) / 180
+  const cosN = Math.cos(-rad)
+  const sinN = Math.sin(-rad)
+  const cosP = Math.cos(rad)
+  const sinP = Math.sin(rad)
+
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  let maxStrokePad = 0
+
+  for (const path of paths) {
+    maxStrokePad = Math.max(maxStrokePad, (path.stroke?.size ?? 0) / 2)
+    for (const sp of path.subpaths) {
+      const pts = flattenSubpath(sp, path.widthProfile, path.stroke?.ends ?? 'round', 12)
+      for (const p of pts) {
+        const lx = p.x * cosN - p.y * sinN
+        const ly = p.x * sinN + p.y * cosN
+        if (lx < minX) minX = lx
+        if (ly < minY) minY = ly
+        if (lx > maxX) maxX = lx
+        if (ly > maxY) maxY = ly
+      }
+    }
+  }
+  if (!Number.isFinite(minX)) {
+    return getOrientedPathsBounds([], 0)
+  }
+  minX -= maxStrokePad
+  minY -= maxStrokePad
+  maxX += maxStrokePad
+  maxY += maxStrokePad
+
+  const lcx = (minX + maxX) / 2
+  const lcy = (minY + maxY) / 2
+  const toWorld = (lx: number, ly: number): { x: number; y: number } => ({
+    x: lx * cosP - ly * sinP,
+    y: lx * sinP + ly * cosP
+  })
+
+  return {
+    cx: lcx * cosP - lcy * sinP,
+    cy: lcx * sinP + lcy * cosP,
+    width: Math.max(4, maxX - minX),
+    height: Math.max(4, maxY - minY),
+    angleDeg,
+    corners: [
+      toWorld(minX, minY),
+      toWorld(maxX, minY),
+      toWorld(maxX, maxY),
+      toWorld(minX, maxY)
+    ]
+  }
+}
+
+export function getSelectionBoxGroups(
+  paths: Record<string, PathData>,
+  selectedIds: string[]
+): string[][] {
+  const groups = new Map<string, string[]>()
+  const result: string[][] = []
+  for (const id of selectedIds) {
+    const p = paths[id]
+    if (!p) continue
+    if (p.groupId) {
+      let arr = groups.get(p.groupId)
+      if (!arr) {
+        arr = []
+        groups.set(p.groupId, arr)
+        result.push(arr)
+      }
+      arr.push(id)
+    } else {
+      result.push([id])
+    }
+  }
+  return result
+}
+
 export function transformPathData(path: PathData, params: VectorTransformParams): PathData {
   const dx = params.dx ?? 0
   const dy = params.dy ?? 0
   const sx = (params.scaleX ?? 1) * (params.flipX ? -1 : 1)
   const sy = (params.scaleY ?? 1) * (params.flipY ? -1 : 1)
-  const rad = ((params.rotationDeg ?? 0) * Math.PI) / 180
+  const rotDeg = params.rotationDeg ?? 0
+  const rad = (rotDeg * Math.PI) / 180
   const cos = Math.cos(rad)
   const sin = Math.sin(rad)
+
+  const boxAngle = path.boxAngleDeg ?? 0
+  const scaleInBoxSpace = (sx !== 1 || sy !== 1) && Math.abs(boxAngle) > 1e-4
+  const boxRad = (boxAngle * Math.PI) / 180
+  const bCosN = Math.cos(-boxRad)
+  const bSinN = Math.sin(-boxRad)
+  const bCosP = Math.cos(boxRad)
+  const bSinP = Math.sin(boxRad)
 
   const bounds = getPathBounds(path)
   const px = params.pivotX ?? (bounds.minX + bounds.maxX) / 2
   const py = params.pivotY ?? (bounds.minY + bounds.maxY) / 2
 
   const xformVec = (vx: number, vy: number): [number, number] => {
-    const lx = vx * sx
-    const ly = vy * sy
+    let lx: number
+    let ly: number
+    if (scaleInBoxSpace) {
+      const bx = vx * bCosN - vy * bSinN
+      const by = vx * bSinN + vy * bCosN
+      const sbx = bx * sx
+      const sby = by * sy
+      lx = sbx * bCosP - sby * bSinP
+      ly = sbx * bSinP + sby * bCosP
+    } else {
+      lx = vx * sx
+      ly = vy * sy
+    }
     return [lx * cos - ly * sin, lx * sin + ly * cos]
   }
 
@@ -190,8 +321,16 @@ export function transformPathData(path: PathData, params: VectorTransformParams)
     nextRotationCenter = { x: px + rcx + dx, y: py + rcy + dy }
   }
 
+  const nextBoxAngle =
+    rotDeg !== 0
+      ? boxAngle + rotDeg
+      : params.flipX || params.flipY
+        ? -boxAngle
+        : path.boxAngleDeg
+
   return {
     ...path,
+    ...(nextBoxAngle !== undefined ? { boxAngleDeg: nextBoxAngle } : {}),
     rotationCenter: nextRotationCenter,
     subpaths: path.subpaths.map((sp) => ({
       ...sp,

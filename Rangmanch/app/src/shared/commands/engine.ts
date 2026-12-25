@@ -19,7 +19,9 @@ import {
   deleteNodeKeepShape,
   deleteSegmentInSubpath,
   fitPathFromPoints,
+  getOrientedPathsBounds,
   getPathBounds,
+  getSelectionBoxGroups,
   insertMidpointsInSelectedSegments,
   insertNodeInSubpath,
   setNodeKind,
@@ -1771,38 +1773,44 @@ export class CommandProcessor {
         const validPaths = ids.map((id) => ({ id, path: current.paths[id] })).filter((x) => Boolean(x.path))
         if (validPaths.length === 0) return { ok: false, error: 'Path not found' }
 
-        let pivotX = command.payload.pivotX
-        let pivotY = command.payload.pivotY
-        if (pivotX === undefined || pivotY === undefined) {
-          let minX = Infinity
-          let minY = Infinity
-          let maxX = -Infinity
-          let maxY = -Infinity
-          for (const item of validPaths) {
-            const b = getPathBounds(item.path!)
-            if (b.minX < minX) minX = b.minX
-            if (b.minY < minY) minY = b.minY
-            if (b.maxX > maxX) maxX = b.maxX
-            if (b.maxY > maxY) maxY = b.maxY
-          }
-          pivotX = pivotX ?? (minX + maxX) / 2
-          pivotY = pivotY ?? (minY + maxY) / 2
-        }
-
         const nextPaths = { ...current.paths }
-        for (const item of validPaths) {
-          if (item.path!.locked) continue
-          nextPaths[item.id] = transformPathData(item.path!, {
-            dx: command.payload.dx,
-            dy: command.payload.dy,
-            scaleX: command.payload.scaleX,
-            scaleY: command.payload.scaleY,
-            rotationDeg: command.payload.rotationDeg,
-            flipX: command.payload.flipX,
-            flipY: command.payload.flipY,
-            pivotX,
-            pivotY
-          })
+        if (command.payload.pivotX !== undefined && command.payload.pivotY !== undefined) {
+          for (const item of validPaths) {
+            if (item.path!.locked) continue
+            nextPaths[item.id] = transformPathData(item.path!, {
+              dx: command.payload.dx,
+              dy: command.payload.dy,
+              scaleX: command.payload.scaleX,
+              scaleY: command.payload.scaleY,
+              rotationDeg: command.payload.rotationDeg,
+              flipX: command.payload.flipX,
+              flipY: command.payload.flipY,
+              pivotX: command.payload.pivotX,
+              pivotY: command.payload.pivotY
+            })
+          }
+        } else {
+          // Each ungrouped object or each group transforms around its own center
+          const boxGroups = getSelectionBoxGroups(current.paths, ids)
+          for (const grpIds of boxGroups) {
+            const grpPaths = grpIds.map((id) => current.paths[id]).filter((p): p is NonNullable<typeof p> => Boolean(p))
+            const ob = getOrientedPathsBounds(grpPaths)
+            for (const gid of grpIds) {
+              const p = current.paths[gid]
+              if (!p || p.locked) continue
+              nextPaths[gid] = transformPathData(p, {
+                dx: command.payload.dx,
+                dy: command.payload.dy,
+                scaleX: command.payload.scaleX,
+                scaleY: command.payload.scaleY,
+                rotationDeg: command.payload.rotationDeg,
+                flipX: command.payload.flipX,
+                flipY: command.payload.flipY,
+                pivotX: ob.cx,
+                pivotY: ob.cy
+              })
+            }
+          }
         }
         return {
           ok: true,
@@ -2872,37 +2880,48 @@ export class CommandProcessor {
           .filter((x): x is { id: string; path: NonNullable<typeof x.path> } => Boolean(x.path))
         if (validPaths.length === 0) return { ok: false, error: 'Path not found' }
 
-        let pivotX = command.payload.pivotX
-        let pivotY = command.payload.pivotY
-        if (pivotX === undefined || pivotY === undefined) {
-          if (validPaths.length === 1 && validPaths[0]!.path.rotationCenter) {
-            pivotX = validPaths[0]!.path.rotationCenter.x
-            pivotY = validPaths[0]!.path.rotationCenter.y
-          } else {
-            let minX = Infinity
-            let minY = Infinity
-            let maxX = -Infinity
-            let maxY = -Infinity
-            for (const item of validPaths) {
-              const b = getPathBounds(item.path)
-              if (b.minX < minX) minX = b.minX
-              if (b.minY < minY) minY = b.minY
-              if (b.maxX > maxX) maxX = b.maxX
-              if (b.maxY > maxY) maxY = b.maxY
+        const nextPaths = { ...current.paths }
+        if (command.payload.pivotX !== undefined && command.payload.pivotY !== undefined) {
+          for (const item of validPaths) {
+            if (item.path.locked) continue
+            nextPaths[item.id] = transformPathData(item.path, {
+              rotationDeg: command.payload.rotationDeg,
+              pivotX: command.payload.pivotX,
+              pivotY: command.payload.pivotY
+            })
+          }
+        } else {
+          // Each ungrouped object or each group rotates around its own rotationCenter or box center
+          const boxGroups = getSelectionBoxGroups(current.paths, command.payload.actionIds)
+          for (const grpIds of boxGroups) {
+            const grpPaths = grpIds.map((id) => current.paths[id]).filter((p): p is NonNullable<typeof p> => Boolean(p))
+            const ob = getOrientedPathsBounds(grpPaths)
+            const firstCustom = grpPaths.find((p) => Boolean(p.rotationCenter))?.rotationCenter
+            const px = firstCustom?.x ?? ob.cx
+            const py = firstCustom?.y ?? ob.cy
+            for (const gid of grpIds) {
+              const p = current.paths[gid]
+              if (!p || p.locked) continue
+              nextPaths[gid] = transformPathData(p, {
+                rotationDeg: command.payload.rotationDeg,
+                pivotX: px,
+                pivotY: py
+              })
             }
-            pivotX = (minX + maxX) / 2
-            pivotY = (minY + maxY) / 2
           }
         }
+        return {
+          ok: true,
+          project: { ...current, paths: nextPaths, updatedAt: now }
+        }
+      }
 
+      case 'path.resetBoxAngle': {
         const nextPaths = { ...current.paths }
-        for (const item of validPaths) {
-          if (item.path.locked) continue
-          nextPaths[item.id] = transformPathData(item.path, {
-            rotationDeg: command.payload.rotationDeg,
-            pivotX,
-            pivotY
-          })
+        for (const id of command.payload.actionIds) {
+          const p = nextPaths[id]
+          if (!p) continue
+          nextPaths[id] = { ...p, boxAngleDeg: 0 }
         }
         return {
           ok: true,

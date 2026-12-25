@@ -216,20 +216,26 @@ test('Start screen, New project presets, and Studio shell in light and dark them
         await window.getByTestId('tool-arrow').click()
         await expect(window.getByTestId('arrow-transform-box')).toBeVisible()
         const arrowCanvasBox = await window.getByTestId('studio-canvas').boundingBox()
-        const singleBox = await window.getByTestId('arrow-transform-box').boundingBox()
+        const singleBox = await window.getByTestId('arrow-transform-box').locator('polygon').boundingBox()
         if (arrowCanvasBox && singleBox) {
-          // Shift+click shape 1 -> combined box widens
+          // Shift+click shape 1 -> 2 separate selection boxes (one per ungrouped object)
           await window.keyboard.down('Shift')
           await window.mouse.click(arrowCanvasBox.x + 120, arrowCanvasBox.y + 100)
           await window.keyboard.up('Shift')
-          const multiBox = await window.getByTestId('arrow-transform-box').boundingBox()
-          expect((multiBox?.width ?? 0) > singleBox.width).toBe(true)
+          await expect(window.getByTestId('arrow-transform-box')).toHaveCount(2)
+
+          // Ctrl+G groups -> 1 combined selection box; Ctrl+Shift+G ungroups -> 2 boxes again
+          await window.keyboard.press('Control+g')
+          await expect(window.getByTestId('arrow-transform-box')).toHaveCount(1)
+          await window.keyboard.press('Control+Shift+g')
+          await expect(window.getByTestId('arrow-transform-box')).toHaveCount(2)
 
           // Ctrl+click shape 1 -> removes it and does NOT open context menu
           await window.keyboard.down('Control')
           await window.mouse.click(arrowCanvasBox.x + 120, arrowCanvasBox.y + 100)
           await window.keyboard.up('Control')
           await expect(window.getByTestId('canvas-context-menu')).not.toBeVisible()
+          await expect(window.getByTestId('arrow-transform-box')).toHaveCount(1)
 
           // Click selected shape 2 again -> switches to rotate mode with rotation-center-cross
           const shape2ClickX = singleBox.x + singleBox.width * 0.25
@@ -241,10 +247,21 @@ test('Start screen, New project presets, and Studio shell in light and dark them
           await expect(window.getByTestId('rotation-center-cross')).not.toBeVisible()
         }
         await window.keyboard.press('ArrowRight')
-        if (singleBox) {
-          await window.mouse.click(singleBox.x + singleBox.width / 2, singleBox.y + singleBox.height / 2, { button: 'right' })
-          await expect(window.getByTestId('canvas-context-menu')).toBeVisible()
-          await window.keyboard.press('Escape')
+        if (singleBox && arrowCanvasBox) {
+          // Repeat select -> deselect -> select -> right-click 10 times
+          const sx = singleBox.x + singleBox.width * 0.5
+          const sy = singleBox.y + singleBox.height * 0.5
+          for (let rep = 0; rep < 10; rep++) {
+            await window.keyboard.press('Escape')
+            await expect(window.getByTestId('arrow-transform-box')).toHaveCount(0)
+            await window.mouse.click(sx, sy)
+            await expect(window.getByTestId('arrow-transform-box')).toHaveCount(1)
+            await window.mouse.click(sx, sy, { button: 'right' })
+            await expect(window.getByTestId('canvas-context-menu')).toBeVisible()
+            await expect(window.getByTestId('canvas-context-menu')).toContainText('Reset box angle')
+            await window.keyboard.press('Escape')
+            await expect(window.getByTestId('canvas-context-menu')).not.toBeVisible()
+          }
         }
         // Node tool Add node button (disabled when < 2 neighboring nodes)
         await window.getByTestId('tool-node').click()

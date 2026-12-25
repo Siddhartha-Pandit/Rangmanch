@@ -18,7 +18,8 @@ export const appSettingsSchema = z.object({
   brushOpacity: z.number().min(1).max(100).default(100),
   eraserSize: z.number().min(1).max(1000).default(28),
   eraserOpacity: z.number().min(1).max(100).default(100),
-  shortcuts: shortcutsSchema.default({})
+  shortcuts: shortcutsSchema.default({}),
+  customShortcuts: z.record(z.string(), z.string()).default({})
 })
 
 export type AppSettings = z.infer<typeof appSettingsSchema>

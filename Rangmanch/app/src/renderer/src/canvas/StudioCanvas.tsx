@@ -8,11 +8,14 @@ import {
   findNearestNodeSnap,
   findNearestSegmentHit,
   flattenSubpath,
+  getOrientedPathsBounds,
   getPathBounds,
+  getSelectionBoxGroups,
   hitTestPath,
   pathToSvgD,
   subpathToSvgD,
-  type NodeSnapHit
+  type NodeSnapHit,
+  type OrientedBounds
 } from '../../../shared/paths'
 import { computeWorldBones, deformPathData, deformStrokePoints } from '../../../shared/rigging'
 import { extractPlanarRegions, pointInPolygon, type PlanarRegion } from '../../../shared/vectorOps'
@@ -63,6 +66,7 @@ export interface StudioCanvasProps {
   onSelectNodes?: (nodeIds: string[]) => void
   onSelectSegment?: (seg: { actionId: string; subpathIndex: number; segmentIndex: number } | null) => void
   onSelectText?: (textId: string | null) => void
+  onPanChange?: (dx: number, dy: number) => void
   onOpenContextMenu?: (menu: {
     clientX: number
     clientY: number
@@ -70,6 +74,7 @@ export interface StudioCanvasProps {
     canvasY: number
     kind: 'node' | 'segment' | 'object' | 'empty'
     segmentT?: number
+    targetIds?: string[]
   }) => void
   onCommand?: (command: unknown) => { ok: boolean; error?: string }
   onChangeSelectionShape: (shape: SelectionShape | null) => void
@@ -142,6 +147,7 @@ export function StudioCanvas({
   onSelectNodes,
   onSelectSegment,
   onSelectText,
+  onPanChange,
   onOpenContextMenu,
   onCommand,
   onChangeSelectionShape,
@@ -173,6 +179,9 @@ export function StudioCanvas({
   const [arrowMode, setArrowMode] = useState<'scale' | 'rotate'>('scale')
   const [multiRotationCenter, setMultiRotationCenter] = useState<{ x: number; y: number } | null>(null)
   const [draftRotationCenter, setDraftRotationCenter] = useState<{ x: number; y: number } | null>(null)
+  const [spacePressed, setSpacePressed] = useState(false)
+  const panDragRef = useRef<{ lastX: number; lastY: number } | null>(null)
+  const [arrowCursor, setArrowCursor] = useState<string | null>(null)
   const [marqueeRect, setMarqueeRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
   const [hoverSegment, setHoverSegment] = useState<{ actionId: string; subpathIndex: number; segmentIndex: number } | null>(null)
   const penNodesRef = useRef<PathNode[]>([])
@@ -421,6 +430,28 @@ export function StudioCanvas({
   )
 
   useEffect(() => {
+    const onSpaceDown = (e: globalThis.KeyboardEvent): void => {
+      const target = e.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return
+      if (e.code === 'Space' && !e.repeat) {
+        setSpacePressed(true)
+      }
+    }
+    const onSpaceUp = (e: globalThis.KeyboardEvent): void => {
+      if (e.code === 'Space') {
+        setSpacePressed(false)
+        panDragRef.current = null
+      }
+    }
+    window.addEventListener('keydown', onSpaceDown)
+    window.addEventListener('keyup', onSpaceUp)
+    return () => {
+      window.removeEventListener('keydown', onSpaceDown)
+      window.removeEventListener('keyup', onSpaceUp)
+    }
+  }, [])
+
+  useEffect(() => {
     if (activeTool !== 'pen') {
       updateSnapHighlight(null)
       return
@@ -454,22 +485,61 @@ export function StudioCanvas({
     [selectedPathIds, selectedPathId]
   )
 
+  const selectionBoxEntries = useMemo<
+    Array<{
+      ids: string[]
+      ob: OrientedBounds
+      pivot: { x: number; y: number }
+      rotHandle: { x: number; y: number }
+    }>
+  >(() => {
+    const groups = getSelectionBoxGroups(project.paths, effectiveSelectedPathIds)
+    const entries: Array<{
+      ids: string[]
+      ob: OrientedBounds
+      pivot: { x: number; y: number }
+      rotHandle: { x: number; y: number }
+    }> = []
+    const rotOffset = Math.max(24, project.height / 35)
+    for (const ids of groups) {
+      const paths = ids
+        .map((id) => visiblePaths.find((v) => v.actionId === id)?.path)
+        .filter((p): p is PathData => Boolean(p))
+      if (paths.length === 0) continue
+      const ob = getOrientedPathsBounds(paths)
+      const rad = (ob.angleDeg * Math.PI) / 180
+      const topMidX = (ob.corners[0].x + ob.corners[1].x) / 2
+      const topMidY = (ob.corners[0].y + ob.corners[1].y) / 2
+      const rotHandle = {
+        x: topMidX + Math.sin(rad) * rotOffset,
+        y: topMidY - Math.cos(rad) * rotOffset
+      }
+      const customPivot = paths.find((p) => Boolean(p.rotationCenter))?.rotationCenter
+      const pivot =
+        draftRotationCenter && ids.length === 1 && effectiveSelectedPathIds.length === 1
+          ? draftRotationCenter
+          : customPivot ?? { x: ob.cx, y: ob.cy }
+      entries.push({ ids, ob, pivot, rotHandle })
+    }
+    return entries
+  }, [project.paths, project.height, visiblePaths, effectiveSelectedPathIds, draftRotationCenter])
+
   const selectedPathsBounds = useMemo(() => {
-    const items = visiblePaths.filter((v) => effectiveSelectedPathIds.includes(v.actionId))
-    if (items.length === 0) return null
+    if (selectionBoxEntries.length === 0) return null
     let minX = Infinity
     let minY = Infinity
     let maxX = -Infinity
     let maxY = -Infinity
-    for (const item of items) {
-      const b = getPathBounds(item.path)
-      if (b.minX < minX) minX = b.minX
-      if (b.minY < minY) minY = b.minY
-      if (b.maxX > maxX) maxX = b.maxX
-      if (b.maxY > maxY) maxY = b.maxY
+    for (const entry of selectionBoxEntries) {
+      for (const c of entry.ob.corners) {
+        if (c.x < minX) minX = c.x
+        if (c.y < minY) minY = c.y
+        if (c.x > maxX) maxX = c.x
+        if (c.y > maxY) maxY = c.y
+      }
     }
     return { minX, minY, maxX, maxY }
-  }, [visiblePaths, effectiveSelectedPathIds])
+  }, [selectionBoxEntries])
 
   const selectedPathItem = useMemo(
     () => visiblePaths.find((item) => item.actionId === selectedPathId) ?? null,
@@ -627,6 +697,12 @@ export function StudioCanvas({
   }
 
   const handlePointerDown = (e: PointerEvent<HTMLCanvasElement>): void => {
+    if (spacePressed && onPanChange) {
+      e.currentTarget.setPointerCapture(e.pointerId)
+      panDragRef.current = { lastX: e.clientX, lastY: e.clientY }
+      setIsDrawing(true)
+      return
+    }
     if (activeTool === 'eyedropper') {
       const canvas = canvasRef.current
       const renderer = rendererRef.current
@@ -668,98 +744,77 @@ export function StudioCanvas({
       const additive = e.shiftKey || e.ctrlKey || e.metaKey
       const handleThresh = Math.max(12, project.width / 100)
 
-      const boxCenter = selectedPathsBounds
-        ? {
-            x: (selectedPathsBounds.minX + selectedPathsBounds.maxX) / 2,
-            y: (selectedPathsBounds.minY + selectedPathsBounds.maxY) / 2
-          }
-        : null
-
-      const singleSelectedPath =
-        effectiveSelectedPathIds.length === 1 ? project.paths[effectiveSelectedPathIds[0]!] : undefined
-      const activePivot =
-        draftRotationCenter ??
-        (effectiveSelectedPathIds.length === 1
-          ? singleSelectedPath?.rotationCenter ?? boxCenter
-          : multiRotationCenter ?? boxCenter)
-
-      // In rotate mode, check rotation center cross first
-      if (arrowMode === 'rotate' && activePivot && selectedPathsBounds && effectiveSelectedPathIds.length > 0) {
-        if (Math.hypot(pt.x - activePivot.x, pt.y - activePivot.y) <= handleThresh) {
-          if (e.shiftKey) {
-            setMultiRotationCenter(null)
-            setDraftRotationCenter(null)
-            onCommand?.({
-              type: 'path.setRotationCenter',
-              payload: { actionIds: [...effectiveSelectedPathIds], x: null, y: null }
-            })
+      // In rotate mode, check rotation center cross on each box entry first
+      if (arrowMode === 'rotate' && selectionBoxEntries.length > 0) {
+        for (const entry of selectionBoxEntries) {
+          if (Math.hypot(pt.x - entry.pivot.x, pt.y - entry.pivot.y) <= handleThresh) {
+            if (e.shiftKey) {
+              setMultiRotationCenter(null)
+              setDraftRotationCenter(null)
+              onCommand?.({
+                type: 'path.setRotationCenter',
+                payload: { actionIds: entry.ids, x: null, y: null }
+              })
+              return
+            }
+            e.currentTarget.setPointerCapture(e.pointerId)
+            pathDragRef.current = {
+              kind: 'move-rotation-center',
+              pathIds: [...entry.ids],
+              startX: entry.pivot.x,
+              startY: entry.pivot.y,
+              curX: entry.pivot.x,
+              curY: entry.pivot.y
+            }
+            setDraftRotationCenter(entry.pivot)
+            setIsDrawing(true)
             return
           }
-          e.currentTarget.setPointerCapture(e.pointerId)
-          pathDragRef.current = {
-            kind: 'move-rotation-center',
-            pathIds: [...effectiveSelectedPathIds],
-            startX: activePivot.x,
-            startY: activePivot.y,
-            curX: activePivot.x,
-            curY: activePivot.y
-          }
-          setDraftRotationCenter(activePivot)
-          setIsDrawing(true)
-          return
         }
       }
 
-      // Check scale/rotate handles on current selection box (skip when Ctrl/Cmd is held so Ctrl+click toggles selection)
-      if (!e.ctrlKey && !e.metaKey && selectedPathsBounds && activePivot && effectiveSelectedPathIds.length > 0) {
-        const b = selectedPathsBounds
-        const cx = (b.minX + b.maxX) / 2
-        const cy = (b.minY + b.maxY) / 2
-        const rotY = b.minY - Math.max(24, project.height / 35)
-        if (Math.hypot(pt.x - cx, pt.y - rotY) <= handleThresh) {
-          e.currentTarget.setPointerCapture(e.pointerId)
-          pathDragRef.current = {
-            kind: 'rotate-path',
-            pathIds: [...effectiveSelectedPathIds],
-            pivotX: activePivot.x,
-            pivotY: activePivot.y,
-            startAngleDeg: (Math.atan2(pt.y - activePivot.y, pt.x - activePivot.x) * 180) / Math.PI,
-            appliedDeg: 0
-          }
-          setIsDrawing(true)
-          return
-        }
-        const corners = [
-          { x: b.minX, y: b.minY },
-          { x: b.maxX, y: b.minY },
-          { x: b.maxX, y: b.maxY },
-          { x: b.minX, y: b.maxY }
-        ]
-        if (corners.some((c) => Math.hypot(pt.x - c.x, pt.y - c.y) <= handleThresh)) {
-          e.currentTarget.setPointerCapture(e.pointerId)
-          if (arrowMode === 'rotate') {
+      // Check scale/rotate handles on each selection box (skip when Ctrl/Cmd is held so Ctrl+click toggles selection)
+      if (!e.ctrlKey && !e.metaKey && selectionBoxEntries.length > 0) {
+        for (const entry of selectionBoxEntries) {
+          if (Math.hypot(pt.x - entry.rotHandle.x, pt.y - entry.rotHandle.y) <= handleThresh) {
+            e.currentTarget.setPointerCapture(e.pointerId)
             pathDragRef.current = {
               kind: 'rotate-path',
               pathIds: [...effectiveSelectedPathIds],
-              pivotX: activePivot.x,
-              pivotY: activePivot.y,
-              startAngleDeg: (Math.atan2(pt.y - activePivot.y, pt.x - activePivot.x) * 180) / Math.PI,
+              pivotX: entry.pivot.x,
+              pivotY: entry.pivot.y,
+              startAngleDeg: (Math.atan2(pt.y - entry.pivot.y, pt.x - entry.pivot.x) * 180) / Math.PI,
               appliedDeg: 0
             }
-          } else {
-            pathDragRef.current = {
-              kind: 'scale-path',
-              pathIds: [...effectiveSelectedPathIds],
-              pivotX: cx,
-              pivotY: cy,
-              lastDist: Math.max(4, Math.hypot(pt.x - cx, pt.y - cy)),
-              lastW: Math.max(4, Math.abs(pt.x - cx)),
-              lastH: Math.max(4, Math.abs(pt.y - cy)),
-              shift: e.shiftKey
-            }
+            setIsDrawing(true)
+            return
           }
-          setIsDrawing(true)
-          return
+          if (entry.ob.corners.some((c) => Math.hypot(pt.x - c.x, pt.y - c.y) <= handleThresh)) {
+            e.currentTarget.setPointerCapture(e.pointerId)
+            if (arrowMode === 'rotate') {
+              pathDragRef.current = {
+                kind: 'rotate-path',
+                pathIds: [...effectiveSelectedPathIds],
+                pivotX: entry.pivot.x,
+                pivotY: entry.pivot.y,
+                startAngleDeg: (Math.atan2(pt.y - entry.pivot.y, pt.x - entry.pivot.x) * 180) / Math.PI,
+                appliedDeg: 0
+              }
+            } else {
+              pathDragRef.current = {
+                kind: 'scale-path',
+                pathIds: [...effectiveSelectedPathIds],
+                pivotX: entry.ob.cx,
+                pivotY: entry.ob.cy,
+                lastDist: Math.max(4, Math.hypot(pt.x - entry.ob.cx, pt.y - entry.ob.cy)),
+                lastW: Math.max(4, Math.abs(pt.x - entry.ob.cx)),
+                lastH: Math.max(4, Math.abs(pt.y - entry.ob.cy)),
+                shift: e.shiftKey
+              }
+            }
+            setIsDrawing(true)
+            return
+          }
         }
       }
 
@@ -1216,7 +1271,44 @@ export function StudioCanvas({
   }
 
   const handlePointerMove = (e: PointerEvent<HTMLCanvasElement>): void => {
+    if (panDragRef.current && onPanChange) {
+      const dx = e.clientX - panDragRef.current.lastX
+      const dy = e.clientY - panDragRef.current.lastY
+      panDragRef.current.lastX = e.clientX
+      panDragRef.current.lastY = e.clientY
+      onPanChange(dx, dy)
+      return
+    }
     const pt = toCanvasPoint(e)
+    if (activeTool === 'arrow' && !isDrawing && selectionBoxEntries.length > 0) {
+      const handleThresh = Math.max(12, project.width / 100)
+      let nextCursor: string | null = null
+      for (const entry of selectionBoxEntries) {
+        if (Math.hypot(pt.x - entry.rotHandle.x, pt.y - entry.rotHandle.y) <= handleThresh) {
+          nextCursor = 'grab'
+          break
+        }
+        const cornerIdx = entry.ob.corners.findIndex(
+          (c) => Math.hypot(pt.x - c.x, pt.y - c.y) <= handleThresh
+        )
+        if (cornerIdx !== -1) {
+          if (arrowMode === 'rotate') {
+            nextCursor = 'grab'
+          } else {
+            const baseAngle = (cornerIdx === 0 || cornerIdx === 2 ? 45 : 135) + entry.ob.angleDeg
+            const norm = ((baseAngle % 180) + 180) % 180
+            if (norm < 22.5 || norm >= 157.5) nextCursor = 'ew-resize'
+            else if (norm < 67.5) nextCursor = 'nwse-resize'
+            else if (norm < 112.5) nextCursor = 'ns-resize'
+            else nextCursor = 'nesw-resize'
+          }
+          break
+        }
+      }
+      if (nextCursor !== arrowCursor) setArrowCursor(nextCursor)
+    } else if (arrowCursor) {
+      setArrowCursor(null)
+    }
     if (activeTool === 'brush' || activeTool === 'eraser' || activeTool === 'smudge') {
       if (brushCursorSvgRef.current) {
         brushCursorSvgRef.current.style.display = 'block'
@@ -1328,9 +1420,7 @@ export function StudioCanvas({
             payload: {
               actionIds: drag.pathIds,
               scaleX: Math.max(0.1, Math.min(10, sx)),
-              scaleY: Math.max(0.1, Math.min(10, sy)),
-              pivotX: drag.pivotX,
-              pivotY: drag.pivotY
+              scaleY: Math.max(0.1, Math.min(10, sy))
             }
           })
         }
@@ -1391,9 +1481,7 @@ export function StudioCanvas({
             type: 'path.rotateAroundCenter',
             payload: {
               actionIds: drag.pathIds,
-              rotationDeg: delta,
-              pivotX: drag.pivotX,
-              pivotY: drag.pivotY
+              rotationDeg: delta
             }
           })
         }
@@ -1546,6 +1634,11 @@ export function StudioCanvas({
   }
 
   const finishStroke = (): void => {
+    if (panDragRef.current) {
+      panDragRef.current = null
+      setIsDrawing(false)
+      return
+    }
     if (!isDrawing) {
       return
     }
@@ -1811,9 +1904,15 @@ export function StudioCanvas({
           borderRadius: '2px',
           touchAction: 'none',
           cursor:
-            activeTool === 'brush' || activeTool === 'eraser' || activeTool === 'selection'
-              ? 'crosshair'
-              : 'pointer'
+            spacePressed
+              ? panDragRef.current
+                ? 'grabbing'
+                : 'grab'
+              : arrowCursor
+                ? arrowCursor
+                : activeTool === 'brush' || activeTool === 'eraser' || activeTool === 'selection'
+                  ? 'crosshair'
+                  : 'pointer'
         }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -1889,19 +1988,26 @@ export function StudioCanvas({
             }
           }
 
+          const hitTol = Math.max(12, getSnapThreshold())
           for (let i = visiblePaths.length - 1; i >= 0; i--) {
             const item = visiblePaths[i]!
-            if (hitTestPath(item.path, cx, cy, 12)) {
+            if (hitTestPath(item.path, cx, cy, hitTol)) {
+              const groupPeers = item.path.groupId
+                ? visiblePaths.filter((v) => v.path.groupId === item.path.groupId).map((v) => v.actionId)
+                : [item.actionId]
               if (!effectiveSelectedPathIds.includes(item.actionId)) {
-                onSelectPath?.(item.actionId)
-                onSelectPaths?.([item.actionId])
+                onSelectPath?.(groupPeers[0] ?? item.actionId)
+                onSelectPaths?.(groupPeers)
               }
               onOpenContextMenu({
                 clientX: e.clientX,
                 clientY: e.clientY,
                 canvasX: cx,
                 canvasY: cy,
-                kind: 'object'
+                kind: 'object',
+                targetIds: effectiveSelectedPathIds.includes(item.actionId)
+                  ? effectiveSelectedPathIds
+                  : groupPeers
               })
               return
             }
@@ -2277,61 +2383,46 @@ export function StudioCanvas({
               strokeWidth={Math.max(1.5, project.width / 800)}
             />
           ) : null}
-          {activeTool === 'arrow' && selectedPathsBounds
-            ? (() => {
-                const b = selectedPathsBounds
-                const cx = (b.minX + b.maxX) / 2
-                const cy = (b.minY + b.maxY) / 2
-                const rotY = b.minY - Math.max(24, project.height / 35)
+          {activeTool === 'arrow' && selectionBoxEntries.length > 0
+            ? selectionBoxEntries.map((entry) => {
+                const { ob, pivot, rotHandle, ids } = entry
                 const hr = Math.max(5, project.width / 240)
-                const singlePath =
-                  effectiveSelectedPathIds.length === 1 ? project.paths[effectiveSelectedPathIds[0]!] : undefined
-                const pivot =
-                  draftRotationCenter ??
-                  (effectiveSelectedPathIds.length === 1
-                    ? singlePath?.rotationCenter ?? { x: cx, y: cy }
-                    : multiRotationCenter ?? { x: cx, y: cy })
                 const crossSize = Math.max(8, project.width / 140)
+                const topMidX = (ob.corners[0].x + ob.corners[1].x) / 2
+                const topMidY = (ob.corners[0].y + ob.corners[1].y) / 2
+                const ptsAttr = ob.corners.map((c) => `${c.x},${c.y}`).join(' ')
                 return (
-                  <g data-testid="arrow-transform-box">
-                    <rect
-                      x={b.minX}
-                      y={b.minY}
-                      width={Math.max(4, b.maxX - b.minX)}
-                      height={Math.max(4, b.maxY - b.minY)}
+                  <g key={ids.join(',')} data-testid="arrow-transform-box">
+                    <polygon
+                      points={ptsAttr}
                       fill="none"
                       stroke="#1F4E9A"
                       strokeWidth={Math.max(1.5, project.width / 800)}
                       strokeDasharray="6 4"
                     />
                     <line
-                      x1={cx}
-                      y1={b.minY}
-                      x2={cx}
-                      y2={rotY}
+                      x1={topMidX}
+                      y1={topMidY}
+                      x2={rotHandle.x}
+                      y2={rotHandle.y}
                       stroke="#1F4E9A"
                       strokeWidth={Math.max(1, project.width / 900)}
                     />
                     <circle
-                      cx={cx}
-                      cy={rotY}
+                      cx={rotHandle.x}
+                      cy={rotHandle.y}
                       r={hr}
                       fill="#FFFFFF"
                       stroke="#1F4E9A"
                       strokeWidth={1.5}
                       data-testid="arrow-rotate-handle"
                     />
-                    {[
-                      [b.minX, b.minY],
-                      [b.maxX, b.minY],
-                      [b.maxX, b.maxY],
-                      [b.minX, b.maxY]
-                    ].map(([hx, hy], idx) =>
+                    {ob.corners.map((c, idx) =>
                       arrowMode === 'rotate' ? (
                         <circle
                           key={idx}
-                          cx={hx!}
-                          cy={hy!}
+                          cx={c.x}
+                          cy={c.y}
                           r={hr}
                           fill="#FFFFFF"
                           stroke="#B4233C"
@@ -2341,10 +2432,11 @@ export function StudioCanvas({
                       ) : (
                         <rect
                           key={idx}
-                          x={hx! - hr}
-                          y={hy! - hr}
+                          x={c.x - hr}
+                          y={c.y - hr}
                           width={hr * 2}
                           height={hr * 2}
+                          transform={`rotate(${ob.angleDeg} ${c.x} ${c.y})`}
                           fill="#FFFFFF"
                           stroke="#1F4E9A"
                           strokeWidth={1.5}
@@ -2382,7 +2474,7 @@ export function StudioCanvas({
                     ) : null}
                   </g>
                 )
-              })()
+              })
             : null}
           {activeTool === 'node' && selectedPathItem
             ? selectedPathItem.path.subpaths.flatMap((sp) =>

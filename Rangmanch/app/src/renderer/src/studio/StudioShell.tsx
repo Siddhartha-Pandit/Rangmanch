@@ -32,6 +32,7 @@ import type { McpActionLogEntry } from '../../../main/mcp/server'
 import type { RangmanchBridge } from '../../../preload/index'
 import { BUILTIN_BRUSHES } from '../../../shared/brushes'
 import { findNeighboringSegments, fitPathFromPoints } from '../../../shared/paths'
+import { DEFAULT_SHORTCUT_MAP, matchesShortcutEvent } from '../../../shared/shortcuts'
 import type { PathData, Project, StrokePoint } from '../../../shared/schema'
 import type { SelectionShape } from '../../../shared/selection'
 import { StudioCanvas, type SelectionToolMode } from '../canvas/StudioCanvas'
@@ -219,6 +220,7 @@ export function StudioShell({
   } | null>(null)
   const [selectedTextId, setSelectedTextId] = useState<string | null>(null)
   const [clipboardPaths, setClipboardPaths] = useState<PathData[]>([])
+  const [shortcutMap, setShortcutMap] = useState<Record<string, string>>(DEFAULT_SHORTCUT_MAP)
   const [contextMenu, setContextMenu] = useState<{
     clientX: number
     clientY: number
@@ -226,6 +228,7 @@ export function StudioShell({
     canvasY: number
     kind: 'node' | 'segment' | 'object' | 'empty'
     segmentT?: number
+    targetIds?: string[]
   } | null>(null)
   const [previousColor, setPreviousColor] = useState(brushColor)
   const [timelineOpen, setTimelineOpen] = useState(true)
@@ -299,53 +302,129 @@ export function StudioShell({
   }
 
   useEffect(() => {
+    const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
+    void bridge?.getSettings?.().then((s) => {
+      if (s?.customShortcuts) {
+        setShortcutMap({ ...DEFAULT_SHORTCUT_MAP, ...s.customShortcuts })
+      }
+    })
+  }, [settingsOpen])
+
+  useEffect(() => {
+    if (!contextMenu) return
+    const handleOutside = (e: PointerEvent): void => {
+      const target = e.target as HTMLElement | null
+      if (target?.closest('[data-testid="canvas-context-menu"]')) return
+      setContextMenu(null)
+    }
+    window.addEventListener('pointerdown', handleOutside, true)
+    return () => window.removeEventListener('pointerdown', handleOutside, true)
+  }, [contextMenu])
+
+  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent): void => {
       const target = e.target as HTMLElement | null
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
         return
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      const sc = (id: string): boolean => matchesShortcutEvent(e, shortcutMap[id] ?? DEFAULT_SHORTCUT_MAP[id] ?? '')
+
+      if (sc('file.new')) {
         e.preventDefault()
-        onSave(e.shiftKey)
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
+        setNewProjectOpen(true)
+      } else if (sc('file.saveAs')) {
+        e.preventDefault()
+        onSave(true)
+      } else if (sc('file.save')) {
+        e.preventDefault()
+        onSave(false)
+      } else if (sc('file.open')) {
         e.preventDefault()
         onOpenProject()
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e') {
+      } else if (sc('file.export')) {
         e.preventDefault()
         setExportOpen(true)
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-        e.preventDefault()
-        if (e.shiftKey) onRedo()
-        else onUndo()
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      } else if (sc('edit.redo') || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y')) {
         e.preventDefault()
         onRedo()
-      } else if (e.key.toLowerCase() === 'v') {
-        setActiveTool('arrow')
-      } else if (e.key.toLowerCase() === 'a') {
-        setActiveTool('node')
-      } else if (e.key.toLowerCase() === 'p') {
-        setActiveTool('pen')
-      } else if (e.shiftKey && e.key.toLowerCase() === 'm') {
-        setActiveTool('shapeBuilder')
-      } else if (e.key.toLowerCase() === 'k') {
-        setActiveTool('livePaint')
-      } else if (e.key.toLowerCase() === 't') {
-        setActiveTool('text')
-      } else if (e.key.toLowerCase() === 'b') {
-        setActiveTool('brush')
-      } else if (e.key.toLowerCase() === 'e') {
-        setActiveTool('eraser')
-      } else if (e.key.toLowerCase() === 'g') {
-        setActiveTool('fill')
-      } else if (e.key.toLowerCase() === 'l') {
-        setActiveTool('selection')
-      } else if (e.key === ' ') {
+      } else if (sc('edit.undo')) {
         e.preventDefault()
-        onTogglePlay()
-      } else if (e.key === '0') {
+        onUndo()
+      } else if (sc('view.zoomIn')) {
+        e.preventDefault()
+        setViewZoom((z) => Math.min(8, Number((z * 1.25).toFixed(2))))
+      } else if (sc('view.zoomOut')) {
+        e.preventDefault()
+        setViewZoom((z) => Math.max(0.125, Number((z / 1.25).toFixed(2))))
+      } else if (sc('view.fit')) {
+        e.preventDefault()
         fitView()
-      } else if (e.key === 'Escape') {
+      } else if (sc('object.front')) {
+        const ids = selectedPathIds.length > 0 ? selectedPathIds : selectedPathId ? [selectedPathId] : []
+        if (ids.length > 0 && activeCelId) {
+          e.preventDefault()
+          onCommand({ type: 'path.reorder', payload: { celId: activeCelId, actionIds: ids, position: 'front' } })
+        }
+      } else if (sc('object.back')) {
+        const ids = selectedPathIds.length > 0 ? selectedPathIds : selectedPathId ? [selectedPathId] : []
+        if (ids.length > 0 && activeCelId) {
+          e.preventDefault()
+          onCommand({ type: 'path.reorder', payload: { celId: activeCelId, actionIds: ids, position: 'back' } })
+        }
+      } else if (sc('object.forward')) {
+        const ids = selectedPathIds.length > 0 ? selectedPathIds : selectedPathId ? [selectedPathId] : []
+        if (ids.length > 0 && activeCelId) {
+          e.preventDefault()
+          onCommand({ type: 'path.reorder', payload: { celId: activeCelId, actionIds: ids, position: 'forward' } })
+        }
+      } else if (sc('object.backward')) {
+        const ids = selectedPathIds.length > 0 ? selectedPathIds : selectedPathId ? [selectedPathId] : []
+        if (ids.length > 0 && activeCelId) {
+          e.preventDefault()
+          onCommand({ type: 'path.reorder', payload: { celId: activeCelId, actionIds: ids, position: 'backward' } })
+        }
+      } else if (sc('timeline.playPause')) {
+        if (activeTool !== 'pen') {
+          e.preventDefault()
+          onTogglePlay()
+        }
+      } else if (sc('timeline.prevFrame')) {
+        onSelectFrame(Math.max(1, currentFrame - 1))
+      } else if (sc('timeline.nextFrame')) {
+        onSelectFrame(Math.min(project.durationFrames, currentFrame + 1))
+      } else if (sc('tool.arrow')) {
+        setActiveTool('arrow')
+      } else if (sc('tool.node')) {
+        setActiveTool('node')
+      } else if (sc('tool.pen')) {
+        setActiveTool('pen')
+      } else if (sc('tool.shapeBuilder')) {
+        setActiveTool('shapeBuilder')
+      } else if (sc('tool.livePaint')) {
+        setActiveTool('livePaint')
+      } else if (sc('tool.text')) {
+        setActiveTool('text')
+      } else if (sc('tool.rect')) {
+        setActiveTool('rect')
+      } else if (sc('tool.ellipse')) {
+        setActiveTool('ellipse')
+      } else if (sc('tool.polygon')) {
+        setActiveTool('polygon')
+      } else if (sc('tool.brush')) {
+        setActiveTool('brush')
+      } else if (sc('tool.eraser')) {
+        setActiveTool('eraser')
+      } else if (sc('tool.smudge')) {
+        setActiveTool('smudge')
+      } else if (sc('tool.fill')) {
+        setActiveTool('fill')
+      } else if (sc('tool.selection')) {
+        setActiveTool('selection')
+      } else if (sc('tool.eyedropper')) {
+        setActiveTool('eyedropper')
+      } else if (e.key === '0' && !e.ctrlKey && !e.metaKey) {
+        fitView()
+      } else if (sc('edit.deselect')) {
         setContextMenu(null)
         if (activeTool === 'arrow') {
           setSelectedPathIds([])
@@ -587,6 +666,7 @@ export function StudioShell({
             />
             <ToolButton
               label="Rectangle"
+              shortcut="R"
               data-testid="tool-rect"
               active={activeTool === 'rect'}
               icon={<Square size={20} />}
@@ -594,6 +674,7 @@ export function StudioShell({
             />
             <ToolButton
               label="Ellipse"
+              shortcut="O"
               data-testid="tool-ellipse"
               active={activeTool === 'ellipse'}
               icon={<Circle size={20} />}
@@ -601,6 +682,7 @@ export function StudioShell({
             />
             <ToolButton
               label="Polygon"
+              shortcut="Y"
               data-testid="tool-polygon"
               active={activeTool === 'polygon'}
               icon={<Hexagon size={20} />}
@@ -1041,6 +1123,10 @@ export function StudioShell({
               onSelectNodes={setSelectedNodeIds}
               onSelectSegment={setSelectedSegment}
               onSelectText={setSelectedTextId}
+              onPanChange={(dx, dy) => {
+                setViewPanX((x) => x + dx)
+                setViewPanY((y) => y + dy)
+              }}
               onOpenContextMenu={(m) => setContextMenu(m)}
               onCommand={onCommand}
               onChangeSelectionShape={setSelectionShape}
@@ -1686,13 +1772,19 @@ export function StudioShell({
           style={{
             position: 'fixed',
             left: Math.min(contextMenu.clientX, window.innerWidth - 230),
-            top: Math.min(contextMenu.clientY, window.innerHeight - 320),
+            top: Math.min(contextMenu.clientY, window.innerHeight - 360),
             zIndex: 500
           }}
-          onMouseLeave={() => setContextMenu(null)}
         >
           {(() => {
-            const ids = selectedPathIds.length > 0 ? selectedPathIds : selectedPathId ? [selectedPathId] : []
+            const ids =
+              contextMenu.targetIds && contextMenu.targetIds.length > 0
+                ? contextMenu.targetIds
+                : selectedPathIds.length > 0
+                  ? selectedPathIds
+                  : selectedPathId
+                    ? [selectedPathId]
+                    : []
             const nids = selectedNodeIds.length > 0 ? selectedNodeIds : selectedNodeId ? [selectedNodeId] : []
             const close = (): void => setContextMenu(null)
 
@@ -1988,6 +2080,16 @@ export function StudioShell({
                     }}
                   >
                     Lock / Unlock
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    onClick={() => {
+                      onCommand({ type: 'path.resetBoxAngle', payload: { actionIds: ids } })
+                      close()
+                    }}
+                  >
+                    Reset box angle
                   </button>
                   <button
                     type="button"

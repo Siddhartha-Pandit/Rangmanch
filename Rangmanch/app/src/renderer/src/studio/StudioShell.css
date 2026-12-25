@@ -9,12 +9,15 @@
 }
 
 .rm-topbar {
+  height: var(--rm-topbar-h);
   min-height: var(--rm-topbar-h);
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
   padding: 0 var(--rm-space-2);
   background: var(--rm-surface);
   border-bottom: var(--rm-border-width) solid var(--rm-border);
@@ -26,7 +29,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
 .rm-brand {
@@ -162,11 +166,14 @@
 }
 
 .rm-brush-strip {
+  height: 44px;
   min-height: 44px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
   gap: var(--rm-space-2);
   padding: 0 var(--rm-space-2);
   background: var(--rm-surface);

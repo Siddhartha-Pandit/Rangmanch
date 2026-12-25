@@ -128,7 +128,8 @@ export const pathDataSchema = z.object({
   groupId: uuidSchema.nullable().optional(),
   locked: z.boolean().optional(),
   hidden: z.boolean().optional(),
-  rotationCenter: z.object({ x: z.number().finite(), y: z.number().finite() }).nullable().optional()
+  rotationCenter: z.object({ x: z.number().finite(), y: z.number().finite() }).nullable().optional(),
+  boxAngleDeg: z.number().finite().optional()
 })
 
 export type PathData = z.infer<typeof pathDataSchema>

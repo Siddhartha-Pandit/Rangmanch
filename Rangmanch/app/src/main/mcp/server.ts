@@ -133,7 +133,8 @@ const MCP_TOOLS: McpToolDefinition[] = [
     ['path.segmentKind', 'Switch a segment between straight and curve'],
     ['path.segmentDelete', 'Delete a segment between two nodes'],
     ['path.setRotationCenter', 'Set or reset the rotation center cross on selected paths'],
-    ['path.rotateAroundCenter', 'Rotate selected paths around their rotation center cross']
+    ['path.rotateAroundCenter', 'Rotate selected paths around their rotation center cross'],
+    ['path.resetBoxAngle', 'Reset selection box angle to 0 without moving the shape']
   ] as Array<[string, string]>).map(([name, description]) => ({
     name,
     description,

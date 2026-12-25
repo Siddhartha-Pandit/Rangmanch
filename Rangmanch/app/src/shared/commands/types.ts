@@ -789,6 +789,14 @@ export const pathRotateAroundCenterCommandSchema = z.object({
   })
 })
 
+export const pathResetBoxAngleCommandSchema = z.object({
+  type: z.literal('path.resetBoxAngle'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionIds: z.array(uuidSchema).min(1)
+  })
+})
+
 export const commandSchema = z.discriminatedUnion('type', [
   addLayerCommandSchema,
   deleteLayerCommandSchema,
@@ -858,7 +866,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   pathSegmentBendCommandSchema,
   pathSegmentKindCommandSchema,
   pathSetRotationCenterCommandSchema,
-  pathRotateAroundCenterCommandSchema
+  pathRotateAroundCenterCommandSchema,
+  pathResetBoxAngleCommandSchema
 ])
 
 export type AppCommand = z.infer<typeof commandSchema>
