@@ -22,6 +22,13 @@ import {
 } from '../paths'
 import { computeAutoWeights, wouldCreateBoneCycle } from '../rigging'
 import { splitStrokeBySelection, transformStrokePoints } from '../selection'
+import {
+  booleanOpPaths,
+  extractPlanarRegions,
+  mergeRegionCycles,
+  pointInPolygon,
+  polygonsToPathData
+} from '../vectorOps'
 import { commandSchema, type AppCommand } from './types'
 
 function newId(): string {
@@ -2067,6 +2074,196 @@ export class CommandProcessor {
                     : path.widthProfile
               }
             },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.pathfinder': {
+        const cel = current.cels[command.payload.celId]
+        const pathA = current.paths[command.payload.actionIdA]
+        const pathB = current.paths[command.payload.actionIdB]
+        if (!cel || !pathA || !pathB) {
+          return { ok: false, error: 'Cel or paths not found' }
+        }
+        const results = booleanOpPaths(command.payload.op, pathA, pathB, () => newId())
+        const nextActions = { ...current.actions }
+        const nextPaths = { ...current.paths }
+        delete nextActions[command.payload.actionIdA]
+        delete nextActions[command.payload.actionIdB]
+        delete nextPaths[command.payload.actionIdA]
+        delete nextPaths[command.payload.actionIdB]
+
+        const newIds: string[] = []
+        for (const resPath of results) {
+          const aid = newId()
+          newIds.push(aid)
+          nextPaths[aid] = resPath
+          nextActions[aid] = {
+            id: aid,
+            type: 'path',
+            brushId: resPath.stroke?.brushId ?? 'pen-gel',
+            color: resPath.stroke?.color ?? resPath.fill ?? '#1E1E22',
+            size: resPath.stroke?.size ?? 4,
+            opacity: resPath.stroke?.opacity ?? 1,
+            seed: resPath.stroke?.seed ?? 1,
+            transform: { ...DEFAULT_TRANSFORM },
+            source: command.source ?? 'user',
+            pointOffset: 0,
+            pointCount: 0
+          }
+        }
+        const filteredActionIds = cel.actionIds.filter(
+          (id) => id !== command.payload.actionIdA && id !== command.payload.actionIdB
+        )
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: {
+              ...current.cels,
+              [cel.id]: { ...cel, actionIds: [...filteredActionIds, ...newIds] }
+            },
+            actions: nextActions,
+            paths: nextPaths,
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'regionFill.add': {
+        const id = command.payload.id ?? newId()
+        return {
+          ok: true,
+          project: {
+            ...current,
+            regionFills: {
+              ...current.regionFills,
+              [id]: {
+                id,
+                pathIds: command.payload.pathIds,
+                x: command.payload.x,
+                y: command.payload.y,
+                color: command.payload.color
+              }
+            },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'regionFill.delete': {
+        if (!current.regionFills[command.payload.id]) {
+          return { ok: false, error: 'Region fill not found' }
+        }
+        const nextFills = { ...current.regionFills }
+        delete nextFills[command.payload.id]
+        return {
+          ok: true,
+          project: {
+            ...current,
+            regionFills: nextFills,
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'shapeBuilder.apply': {
+        const cel = current.cels[command.payload.celId]
+        if (!cel) return { ok: false, error: 'Cel not found' }
+        const celPathItems = cel.actionIds
+          .map((aid) => ({ actionId: aid, path: current.paths[aid] }))
+          .filter((x): x is { actionId: string; path: NonNullable<typeof x.path> } => Boolean(x.path))
+        const regions = extractPlanarRegions(celPathItems)
+        if (regions.length === 0) return { ok: false, error: 'No enclosed regions found' }
+
+        const touchedIdx = new Set<number>()
+        for (let i = 0; i < regions.length; i++) {
+          const r = regions[i]!
+          if (command.payload.points.some((pt) => pointInPolygon(pt, r.polygon))) {
+            touchedIdx.add(i)
+          }
+        }
+        if (touchedIdx.size === 0) return { ok: false, error: 'No region hit' }
+
+        const involvedPathIds = new Set<string>()
+        for (const idx of touchedIdx) {
+          for (const pid of regions[idx]!.sourcePathIds) involvedPathIds.add(pid)
+        }
+        const firstPath = current.paths[[...involvedPathIds][0] ?? celPathItems[0]!.actionId]
+        const baseStroke = firstPath?.stroke ?? {
+          brushId: 'pen-gel',
+          color: '#1E1E22',
+          size: 4,
+          opacity: 1,
+          seed: 1,
+          ends: 'round' as const
+        }
+
+        const nextActions = { ...current.actions }
+        const nextPaths = { ...current.paths }
+        for (const pid of involvedPathIds) {
+          delete nextActions[pid]
+          delete nextPaths[pid]
+        }
+
+        const remainingRegions = regions.filter(
+          (r, idx) =>
+            !touchedIdx.has(idx) && r.sourcePathIds.some((pid) => involvedPathIds.has(pid))
+        )
+        const newIds: string[] = []
+        const pushNewPath = (pd: ReturnType<typeof polygonsToPathData>): void => {
+          const aid = newId()
+          newIds.push(aid)
+          nextPaths[aid] = pd
+          nextActions[aid] = {
+            id: aid,
+            type: 'path',
+            brushId: pd.stroke?.brushId ?? 'pen-gel',
+            color: pd.stroke?.color ?? pd.fill ?? '#1E1E22',
+            size: pd.stroke?.size ?? 4,
+            opacity: pd.stroke?.opacity ?? 1,
+            seed: pd.stroke?.seed ?? 1,
+            transform: { ...DEFAULT_TRANSFORM },
+            source: command.source ?? 'user',
+            pointOffset: 0,
+            pointCount: 0
+          }
+        }
+
+        for (const rem of remainingRegions) {
+          pushNewPath(polygonsToPathData([rem.polygon], baseStroke, firstPath?.fill ?? null, () => newId()))
+        }
+        if (command.payload.mode === 'merge' || command.payload.mode === 'fill') {
+          const touchedPolys = [...touchedIdx].map((idx) => regions[idx]!.polygon)
+          const mergedPolys =
+            command.payload.mode === 'merge' ? mergeRegionCycles(touchedPolys) : touchedPolys
+          pushNewPath(
+            polygonsToPathData(
+              mergedPolys.length > 0 ? mergedPolys : touchedPolys,
+              baseStroke,
+              command.payload.color ?? firstPath?.fill ?? '#B4233C',
+              () => newId()
+            )
+          )
+        }
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: {
+              ...current.cels,
+              [cel.id]: {
+                ...cel,
+                actionIds: [
+                  ...cel.actionIds.filter((id) => !involvedPathIds.has(id)),
+                  ...newIds
+                ]
+              }
+            },
+            actions: nextActions,
+            paths: nextPaths,
             updatedAt: now
           }
         }

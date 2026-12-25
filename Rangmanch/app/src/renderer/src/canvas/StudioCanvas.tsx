@@ -11,6 +11,7 @@ import {
   subpathToSvgD
 } from '../../../shared/paths'
 import { computeWorldBones, deformStrokePoints } from '../../../shared/rigging'
+import { extractPlanarRegions, pointInPolygon, type PlanarRegion } from '../../../shared/vectorOps'
 import type { PathData, PathNode, Project, StrokePoint } from '../../../shared/schema'
 import type { SelectionShape } from '../../../shared/selection'
 import { WebGLCanvas, type RenderStroke } from './WebGLCanvas'
@@ -147,6 +148,8 @@ export function StudioCanvas({
   const [isDrawing, setIsDrawing] = useState(false)
   const [liveVersion, setLiveVersion] = useState(0)
   const [cursorCanvasPos, setCursorCanvasPos] = useState<{ x: number; y: number } | null>(null)
+  const [hoverRegionIdx, setHoverRegionIdx] = useState<number | null>(null)
+  const shapeBuilderPtsRef = useRef<Array<{ x: number; y: number; alt: boolean }>>([])
 
   const activeCelId = useMemo(() => {
     const cel = Object.values(project.cels).find(
@@ -291,6 +294,17 @@ export function StudioCanvas({
     () => visiblePaths.find((item) => item.actionId === selectedPathId) ?? null,
     [visiblePaths, selectedPathId]
   )
+
+  const planarRegions = useMemo<PlanarRegion[]>(() => {
+    if (
+      activeTool !== 'shapeBuilder' &&
+      activeTool !== 'livePaint' &&
+      Object.keys(project.regionFills).length === 0
+    ) {
+      return []
+    }
+    return extractPlanarRegions(visiblePaths.map((v) => ({ actionId: v.actionId, path: v.path })))
+  }, [activeTool, visiblePaths, project.regionFills])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -508,6 +522,31 @@ export function StudioCanvas({
       return
     }
 
+    if (activeTool === 'livePaint' && activeCelId) {
+      const pt = toCanvasPoint(e)
+      const hit = planarRegions.find((r) => pointInPolygon(pt, r.polygon))
+      if (hit && hit.sourcePathIds.length > 0) {
+        onCommand?.({
+          type: 'regionFill.add',
+          payload: {
+            pathIds: hit.sourcePathIds,
+            x: hit.interior.x,
+            y: hit.interior.y,
+            color: brushColor
+          }
+        })
+      }
+      return
+    }
+
+    if (activeTool === 'shapeBuilder' && activeCelId) {
+      const pt = toCanvasPoint(e)
+      e.currentTarget.setPointerCapture(e.pointerId)
+      shapeBuilderPtsRef.current = [{ x: pt.x, y: pt.y, alt: e.altKey }]
+      setIsDrawing(true)
+      return
+    }
+
     if (activeTool === 'pen' && activeCelId) {
       const activeLayer = project.layers[activeLayerId]
       if (!activeLayer || activeLayer.locked || !activeLayer.visible) {
@@ -621,7 +660,16 @@ export function StudioCanvas({
       setCursorCanvasPos(null)
     }
 
+    if (activeTool === 'shapeBuilder' && !isDrawing) {
+      const idx = planarRegions.findIndex((r) => pointInPolygon(pt, r.polygon))
+      if (idx !== hoverRegionIdx) setHoverRegionIdx(idx === -1 ? null : idx)
+    }
+
     if (!isDrawing) {
+      return
+    }
+    if (activeTool === 'shapeBuilder' && shapeBuilderPtsRef.current.length > 0) {
+      shapeBuilderPtsRef.current.push({ x: pt.x, y: pt.y, alt: e.altKey })
       return
     }
     if (pathDragRef.current) {
@@ -720,6 +768,22 @@ export function StudioCanvas({
 
   const finishStroke = (): void => {
     if (!isDrawing) {
+      return
+    }
+    if (activeTool === 'shapeBuilder' && activeCelId && shapeBuilderPtsRef.current.length > 0) {
+      const pts = shapeBuilderPtsRef.current
+      const isAlt = pts[0]!.alt
+      onCommand?.({
+        type: 'shapeBuilder.apply',
+        payload: {
+          celId: activeCelId,
+          mode: isAlt ? 'delete' : pts.length > 2 ? 'merge' : 'fill',
+          points: pts.map((p) => ({ x: p.x, y: p.y })),
+          color: brushColor
+        }
+      })
+      shapeBuilderPtsRef.current = []
+      setIsDrawing(false)
       return
     }
     if (pathDragRef.current) {
@@ -998,6 +1062,54 @@ export function StudioCanvas({
               />
             )
           })()}
+        </svg>
+      ) : null}
+
+      {Object.keys(project.regionFills).length > 0 && planarRegions.length > 0 ? (
+        <svg
+          viewBox={`0 0 ${project.width} ${project.height}`}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none'
+          }}
+        >
+          {Object.values(project.regionFills).map((rf) => {
+            const region =
+              planarRegions.find((r) => pointInPolygon({ x: rf.x, y: rf.y }, r.polygon)) ??
+              planarRegions.find((r) => rf.pathIds.every((pid) => r.sourcePathIds.includes(pid)))
+            if (!region) return null
+            return (
+              <polygon
+                key={rf.id}
+                points={region.polygon.map((p) => `${p.x},${p.y}`).join(' ')}
+                fill={rf.color}
+              />
+            )
+          })}
+        </svg>
+      ) : null}
+
+      {activeTool === 'shapeBuilder' && hoverRegionIdx !== null && planarRegions[hoverRegionIdx] ? (
+        <svg
+          viewBox={`0 0 ${project.width} ${project.height}`}
+          data-testid="shape-builder-highlight"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none'
+          }}
+        >
+          <polygon
+            points={planarRegions[hoverRegionIdx]!.polygon.map((p) => `${p.x},${p.y}`).join(' ')}
+            fill="rgba(31, 78, 154, 0.22)"
+            stroke="#1F4E9A"
+            strokeWidth={Math.max(2, project.width / 450)}
+          />
         </svg>
       ) : null}
 

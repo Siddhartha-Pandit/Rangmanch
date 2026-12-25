@@ -579,6 +579,48 @@ export const pathAppearanceCommandSchema = z.object({
   })
 })
 
+export const pathPathfinderCommandSchema = z.object({
+  type: z.literal('path.pathfinder'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    actionIdA: uuidSchema,
+    actionIdB: uuidSchema,
+    op: z.enum(['unite', 'subtract', 'intersect', 'exclude', 'divide'])
+  })
+})
+
+export const regionFillAddCommandSchema = z.object({
+  type: z.literal('regionFill.add'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    id: uuidSchema.optional(),
+    pathIds: z.array(uuidSchema).min(1),
+    x: z.number().finite(),
+    y: z.number().finite(),
+    color: rgbHexColorSchema
+  })
+})
+
+export const regionFillDeleteCommandSchema = z.object({
+  type: z.literal('regionFill.delete'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    id: uuidSchema
+  })
+})
+
+export const shapeBuilderApplyCommandSchema = z.object({
+  type: z.literal('shapeBuilder.apply'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    mode: z.enum(['merge', 'delete', 'fill']),
+    points: z.array(z.object({ x: z.number().finite(), y: z.number().finite() })).min(1),
+    color: rgbHexColorSchema.optional()
+  })
+})
+
 export const commandSchema = z.discriminatedUnion('type', [
   addLayerCommandSchema,
   deleteLayerCommandSchema,
@@ -628,7 +670,11 @@ export const commandSchema = z.discriminatedUnion('type', [
   pathJoinCommandSchema,
   shapeAddCommandSchema,
   pathFromStrokeCommandSchema,
-  pathAppearanceCommandSchema
+  pathAppearanceCommandSchema,
+  pathPathfinderCommandSchema,
+  regionFillAddCommandSchema,
+  regionFillDeleteCommandSchema,
+  shapeBuilderApplyCommandSchema
 ])
 
 export type AppCommand = z.infer<typeof commandSchema>

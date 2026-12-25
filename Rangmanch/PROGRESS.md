@@ -38,14 +38,14 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 25 | Selection and node tools | Done | `npm run typecheck`, `npm run build`, `npm test` (44/44), `npm run test:e2e` (1/1) |
 | 26 | Pen and shapes | Done | `npm run typecheck`, `npm run build`, `npm test` (45/45), `npm run test:e2e` (1/1) |
 | 27 | Path brush and appearance | Done | `npm run typecheck`, `npm run build`, `npm test` (46/46), `npm run test:e2e` (1/1) |
-| 28 | Shape builder, live paint and pathfinder | In progress | |
-| 29 | Text | Not started | |
+| 28 | Shape builder, live paint and pathfinder | Done | `npm run typecheck`, `npm run build`, `npm test` (48/48), `npm run test:e2e` (1/1) |
+| 29 | Text | In progress | |
 | 30 | Rigging and release check | Not started | |
  
 ## Tasks for the current step
-- [ ] 28.1 Implement polygon clipping/boolean ops (`unite`, `subtract`, `intersect`, `exclude`, `divide`) and region detection (`src/shared/vectorOps.ts`)
-- [ ] 28.2 Add `path.pathfinder`, `regionFill.add`, `regionFill.delete`, `shapeBuilder.apply` commands in `CommandProcessor` + unit tests
-- [ ] 28.3 Add Shape Builder (`Shift+M`), Live Paint Bucket (`K`), and Pathfinder panel (`Unite`, `Subtract`, `Intersect`, `Exclude`, `Divide`) in `StudioShell` & `StudioCanvas` + E2E test
+- [ ] 29.1 Add Text tool (`T`), Devanagari (`रङ्गमञ्च`) editing with `Mukta`, and right-panel text controls (font, size, letter spacing, alignment, color)
+- [ ] 29.2 Add `text.toPaths` command in `CommandProcessor` (converts text glyphs/bounds into editable paths) + unit tests
+- [ ] 29.3 Render `project.texts` on `StudioCanvas` + add E2E test for Text tool & Devanagari input
  
 ## Tasks completed for step 22
 - [x] 22.1 Add `electron-builder.yml` (Windows NSIS, macOS DMG, Linux AppImage, `.rgm` file association) and `package.json` dist scripts

@@ -3,6 +3,7 @@ import {
   Bot,
   Brush,
   Circle,
+  Combine,
   Droplet,
   Eraser,
   Hexagon,
@@ -13,6 +14,7 @@ import {
   MousePointer,
   MousePointer2,
   PaintBucket,
+  PaintRoller,
   Palette,
   PanelBottomClose,
   PenTool,
@@ -52,6 +54,8 @@ export type StudioTool =
   | 'rect'
   | 'ellipse'
   | 'polygon'
+  | 'shapeBuilder'
+  | 'livePaint'
   | 'brush'
   | 'eraser'
   | 'smudge'
@@ -303,6 +307,10 @@ export function StudioShell({
         setActiveTool('node')
       } else if (e.key.toLowerCase() === 'p') {
         setActiveTool('pen')
+      } else if (e.shiftKey && e.key.toLowerCase() === 'm') {
+        setActiveTool('shapeBuilder')
+      } else if (e.key.toLowerCase() === 'k') {
+        setActiveTool('livePaint')
       } else if (e.key.toLowerCase() === 'b') {
         setActiveTool('brush')
       } else if (e.key.toLowerCase() === 'e') {
@@ -442,6 +450,22 @@ export function StudioShell({
               active={activeTool === 'polygon'}
               icon={<Hexagon size={20} />}
               onClick={() => setActiveTool('polygon')}
+            />
+            <ToolButton
+              label="Shape builder"
+              shortcut="Shift+M"
+              data-testid="tool-shape-builder"
+              active={activeTool === 'shapeBuilder'}
+              icon={<Combine size={20} />}
+              onClick={() => setActiveTool('shapeBuilder')}
+            />
+            <ToolButton
+              label="Live paint bucket"
+              shortcut="K"
+              data-testid="tool-live-paint"
+              active={activeTool === 'livePaint'}
+              icon={<PaintRoller size={20} />}
+              onClick={() => setActiveTool('livePaint')}
             />
             <ToolButton
               label="Brush"
@@ -983,6 +1007,44 @@ export function StudioShell({
                           Bulge profile
                         </Button>
                       </div>
+                      {activeCelId
+                        ? (() => {
+                            const cel = project.cels[activeCelId]
+                            const otherPathId = cel?.actionIds.find(
+                              (aid) => aid !== selectedPathId && Boolean(project.paths[aid])
+                            )
+                            if (!otherPathId) return null
+                            return (
+                              <div className="rm-field" data-testid="pathfinder-panel">
+                                <span className="rm-field-label">Pathfinder</span>
+                                <div className="rm-chip-row">
+                                  {(['unite', 'subtract', 'intersect', 'exclude', 'divide'] as const).map(
+                                    (op) => (
+                                      <Button
+                                        key={op}
+                                        variant="secondary"
+                                        onClick={() => {
+                                          onCommand({
+                                            type: 'path.pathfinder',
+                                            payload: {
+                                              celId: activeCelId,
+                                              actionIdA: selectedPathId,
+                                              actionIdB: otherPathId,
+                                              op
+                                            }
+                                          })
+                                          setSelectedPathId(null)
+                                        }}
+                                      >
+                                        {op[0]!.toUpperCase() + op.slice(1)}
+                                      </Button>
+                                    )
+                                  )}
+                                </div>
+                              </div>
+                            )
+                          })()
+                        : null}
                     </div>
                   )
                 })()}
