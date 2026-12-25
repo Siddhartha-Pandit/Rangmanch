@@ -812,15 +812,6 @@ export function StudioShell({
                 ) : null}
               </div>
             ) : null}
-            <span className="rm-empty-hint rm-tabular" data-testid="studio-stage-info">
-              {project.name} · {project.width} × {project.height} ·{' '}
-              {Object.keys(project.actions).length} strokes
-            </span>
-            {statusMessage || externalError ? (
-              <span className="rm-field-error" role="status">
-                {statusMessage || externalError}
-              </span>
-            ) : null}
           </div>
 
           <div
@@ -1502,6 +1493,26 @@ export function StudioShell({
         onClose={() => setSettingsOpen(false)}
       />
       <NewProjectDialog open={newProjectOpen} onClose={() => setNewProjectOpen(false)} />
+
+      <footer className="rm-statusbar" data-testid="studio-statusbar">
+        <div className="rm-statusbar-group">
+          <span className="rm-statusbar-item rm-tabular" data-testid="studio-stage-info">
+            {project.name} · {project.width} × {project.height} ·{' '}
+            {Object.keys(project.actions).length} strokes
+          </span>
+          {statusMessage || externalError ? (
+            <span className="rm-statusbar-error" role="status">
+              {statusMessage || externalError}
+            </span>
+          ) : null}
+        </div>
+        <div className="rm-statusbar-group">
+          <span className="rm-statusbar-item rm-tabular">
+            Frame {currentFrame} / {project.durationFrames} · {project.fps} fps
+          </span>
+          <span className="rm-statusbar-item rm-tabular">{Math.round(viewZoom * 100)}%</span>
+        </div>
+      </footer>
     </div>
   )
 }

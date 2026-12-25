@@ -245,6 +245,42 @@
   gap: var(--rm-space-1);
 }
 
+.rm-statusbar {
+  height: 24px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rm-space-2);
+  padding: 0 var(--rm-space-2);
+  background: var(--rm-surface);
+  border-top: var(--rm-border-width) solid var(--rm-border);
+  font-size: 12px;
+  color: var(--rm-muted);
+  z-index: 25;
+}
+
+.rm-statusbar-group {
+  display: flex;
+  align-items: center;
+  gap: var(--rm-space-2);
+  min-width: 0;
+}
+
+.rm-statusbar-item {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rm-statusbar-error {
+  color: var(--rm-primary);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 @media (max-width: 960px) {
   .rm-right-col {
     width: 240px;
