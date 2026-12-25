@@ -589,9 +589,9 @@ export function fitPathFromPoints(
   const widthProfile =
     maxP - minP > 0.15 && points.length >= 4
       ? [0, 0.25, 0.5, 0.75, 1].map((t) => {
-          const idx = Math.min(points.length - 1, Math.round(t * (points.length - 1)))
-          return { t, factor: Math.max(0.2, Math.min(2, points[idx]!.pressure ?? 1)) }
-        })
+        const idx = Math.min(points.length - 1, Math.round(t * (points.length - 1)))
+        return { t, factor: Math.max(0.2, Math.min(2, points[idx]!.pressure ?? 1)) }
+      })
       : []
 
   return {
