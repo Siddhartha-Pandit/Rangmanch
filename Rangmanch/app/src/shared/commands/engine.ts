@@ -15,6 +15,7 @@ import {
   createEllipsePath,
   createPolygonPath,
   createRectPath,
+  fitPathFromPoints,
   insertNodeInSubpath,
   setNodeKind,
   transformPathData
@@ -1978,6 +1979,94 @@ export class CommandProcessor {
             },
             actions: { ...current.actions, [actionId]: action },
             paths: { ...current.paths, [actionId]: pathData },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.fromStroke': {
+        const cel = current.cels[command.payload.celId]
+        const action = current.actions[command.payload.actionId]
+        const points = current.strokePoints[command.payload.actionId]
+        if (!cel || !action || !points || points.length < 2) {
+          return { ok: false, error: 'Stroke not found or too short' }
+        }
+        const pathData = fitPathFromPoints(
+          points,
+          {
+            brushId: action.brushId ?? 'pen-gel',
+            color: action.color,
+            size: action.size,
+            opacity: action.opacity,
+            seed: action.seed,
+            ends: 'round'
+          },
+          () => newId(),
+          command.payload.tolerance
+        )
+        const nextStrokePoints = { ...current.strokePoints }
+        delete nextStrokePoints[action.id]
+        return {
+          ok: true,
+          project: {
+            ...current,
+            actions: {
+              ...current.actions,
+              [action.id]: { ...action, type: 'path', pointCount: 0 }
+            },
+            strokePoints: nextStrokePoints,
+            paths: { ...current.paths, [action.id]: pathData },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.appearance': {
+        const path = current.paths[command.payload.actionId]
+        const action = current.actions[command.payload.actionId]
+        if (!path || !action) return { ok: false, error: 'Path not found' }
+        const baseStroke = path.stroke ?? {
+          brushId: action.brushId ?? 'pen-gel',
+          color: action.color,
+          size: action.size,
+          opacity: action.opacity,
+          seed: action.seed,
+          ends: 'round' as const
+        }
+        const nextStroke = {
+          ...baseStroke,
+          ...(command.payload.brushId !== undefined ? { brushId: command.payload.brushId } : {}),
+          ...(command.payload.color !== undefined ? { color: command.payload.color } : {}),
+          ...(command.payload.size !== undefined ? { size: command.payload.size } : {}),
+          ...(command.payload.opacity !== undefined ? { opacity: command.payload.opacity } : {}),
+          ...(command.payload.ends !== undefined ? { ends: command.payload.ends } : {})
+        }
+        return {
+          ok: true,
+          project: {
+            ...current,
+            actions: {
+              ...current.actions,
+              [action.id]: {
+                ...action,
+                brushId: nextStroke.brushId,
+                color: nextStroke.color,
+                size: nextStroke.size,
+                opacity: nextStroke.opacity
+              }
+            },
+            paths: {
+              ...current.paths,
+              [action.id]: {
+                ...path,
+                stroke: nextStroke,
+                fill: command.payload.fill !== undefined ? command.payload.fill : path.fill,
+                widthProfile:
+                  command.payload.widthProfile !== undefined
+                    ? command.payload.widthProfile
+                    : path.widthProfile
+              }
+            },
             updatedAt: now
           }
         }

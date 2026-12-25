@@ -37,15 +37,15 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 24 | Path model and file version 2 | Done | `npm run typecheck`, `npm run build`, `npm test` (43/43) |
 | 25 | Selection and node tools | Done | `npm run typecheck`, `npm run build`, `npm test` (44/44), `npm run test:e2e` (1/1) |
 | 26 | Pen and shapes | Done | `npm run typecheck`, `npm run build`, `npm test` (45/45), `npm run test:e2e` (1/1) |
-| 27 | Path brush and appearance | In progress | |
-| 28 | Shape builder, live paint and pathfinder | Not started | |
+| 27 | Path brush and appearance | Done | `npm run typecheck`, `npm run build`, `npm test` (46/46), `npm run test:e2e` (1/1) |
+| 28 | Shape builder, live paint and pathfinder | In progress | |
 | 29 | Text | Not started | |
 | 30 | Rigging and release check | Not started | |
  
 ## Tasks for the current step
-- [ ] 27.1 Add stroke-smoothing & path conversion helpers (`fitPathFromPoints`) in `src/shared/paths.ts`
-- [ ] 27.2 Add `path.fromStroke` & `path.appearance` commands in `CommandProcessor` + unit tests
-- [ ] 27.3 Make Brush (`B`) create editable paths (with smoothing) + add right-panel Path Appearance controls (brush style, size, opacity, color, fill, tapered ends, width profile) + E2E test
+- [ ] 28.1 Implement polygon clipping/boolean ops (`unite`, `subtract`, `intersect`, `exclude`, `divide`) and region detection (`src/shared/vectorOps.ts`)
+- [ ] 28.2 Add `path.pathfinder`, `regionFill.add`, `regionFill.delete`, `shapeBuilder.apply` commands in `CommandProcessor` + unit tests
+- [ ] 28.3 Add Shape Builder (`Shift+M`), Live Paint Bucket (`K`), and Pathfinder panel (`Unite`, `Subtract`, `Intersect`, `Exclude`, `Divide`) in `StudioShell` & `StudioCanvas` + E2E test
  
 ## Tasks completed for step 22
 - [x] 22.1 Add `electron-builder.yml` (Windows NSIS, macOS DMG, Linux AppImage, `.rgm` file association) and `package.json` dist scripts

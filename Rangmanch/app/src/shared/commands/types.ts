@@ -14,7 +14,8 @@ import {
   layerTypeSchema,
   pathDataSchema,
   pathStrokeStyleSchema,
-  textDataSchema
+  textDataSchema,
+  widthProfileStopSchema
 } from '../schema/project'
 import { selectionShapeSchema } from '../selection'
 
@@ -553,6 +554,31 @@ export const shapeAddCommandSchema = z.object({
   })
 })
 
+export const pathFromStrokeCommandSchema = z.object({
+  type: z.literal('path.fromStroke'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    actionId: uuidSchema,
+    tolerance: z.number().min(0.5).max(30).default(3.5)
+  })
+})
+
+export const pathAppearanceCommandSchema = z.object({
+  type: z.literal('path.appearance'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionId: uuidSchema,
+    brushId: z.string().min(1).optional(),
+    color: rgbHexColorSchema.optional(),
+    size: z.number().min(1).max(1000).optional(),
+    opacity: z.number().min(0.01).max(1).optional(),
+    ends: z.enum(['round', 'butt', 'tapered']).optional(),
+    fill: rgbHexColorSchema.nullable().optional(),
+    widthProfile: z.array(widthProfileStopSchema).optional()
+  })
+})
+
 export const commandSchema = z.discriminatedUnion('type', [
   addLayerCommandSchema,
   deleteLayerCommandSchema,
@@ -600,7 +626,9 @@ export const commandSchema = z.discriminatedUnion('type', [
   pathNodeKindCommandSchema,
   pathBreakCommandSchema,
   pathJoinCommandSchema,
-  shapeAddCommandSchema
+  shapeAddCommandSchema,
+  pathFromStrokeCommandSchema,
+  pathAppearanceCommandSchema
 ])
 
 export type AppCommand = z.infer<typeof commandSchema>

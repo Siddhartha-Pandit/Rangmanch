@@ -368,3 +368,82 @@ export function createPolygonPath(
     widthProfile: []
   }
 }
+
+function perpDistance(
+  p: { x: number; y: number },
+  a: { x: number; y: number },
+  b: { x: number; y: number }
+): number {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const lenSq = dx * dx + dy * dy
+  if (lenSq < 1e-6) return Math.hypot(p.x - a.x, p.y - a.y)
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq))
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+}
+
+function simplifyPoints(points: Array<{ x: number; y: number }>, tolerance: number): Array<{ x: number; y: number }> {
+  if (points.length <= 2) return points
+  let maxDist = 0
+  let maxIdx = 0
+  const first = points[0]!
+  const last = points[points.length - 1]!
+  for (let i = 1; i < points.length - 1; i++) {
+    const d = perpDistance(points[i]!, first, last)
+    if (d > maxDist) {
+      maxDist = d
+      maxIdx = i
+    }
+  }
+  if (maxDist > tolerance) {
+    const left = simplifyPoints(points.slice(0, maxIdx + 1), tolerance)
+    const right = simplifyPoints(points.slice(maxIdx), tolerance)
+    return [...left.slice(0, -1), ...right]
+  }
+  return [first, last]
+}
+
+export function fitPathFromPoints(
+  points: StrokePoint[],
+  stroke: PathData['stroke'],
+  makeId: () => string,
+  tolerance = 3.5
+): PathData {
+  const simplified = simplifyPoints(points, tolerance)
+  const safePts = simplified.length >= 2 ? simplified : points.slice(0, 2)
+  const nodes: PathNode[] = safePts.map((pt, idx) => {
+    const prev = safePts[Math.max(0, idx - 1)]!
+    const next = safePts[Math.min(safePts.length - 1, idx + 1)]!
+    const tx = (next.x - prev.x) * 0.2
+    const ty = (next.y - prev.y) * 0.2
+    const isEndpoint = idx === 0 || idx === safePts.length - 1
+    return {
+      id: makeId(),
+      x: pt.x,
+      y: pt.y,
+      inX: isEndpoint ? 0 : -tx,
+      inY: isEndpoint ? 0 : -ty,
+      outX: isEndpoint ? 0 : tx,
+      outY: isEndpoint ? 0 : ty,
+      kind: isEndpoint ? 'corner' : 'smooth'
+    }
+  })
+
+  const pressures = points.map((p) => p.pressure ?? 1)
+  const minP = Math.min(...pressures)
+  const maxP = Math.max(...pressures)
+  const widthProfile =
+    maxP - minP > 0.15 && points.length >= 4
+      ? [0, 0.25, 0.5, 0.75, 1].map((t) => {
+          const idx = Math.min(points.length - 1, Math.round(t * (points.length - 1)))
+          return { t, factor: Math.max(0.2, Math.min(2, points[idx]!.pressure ?? 1)) }
+        })
+      : []
+
+  return {
+    subpaths: [{ closed: false, nodes }],
+    stroke,
+    fill: null,
+    widthProfile
+  }
+}

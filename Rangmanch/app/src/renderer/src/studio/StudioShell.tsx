@@ -27,6 +27,8 @@ import {
 import { useEffect, useState, type JSX } from 'react'
 import type { McpActionLogEntry } from '../../../main/mcp/server'
 import type { RangmanchBridge } from '../../../preload/index'
+import { BUILTIN_BRUSHES } from '../../../shared/brushes'
+import { fitPathFromPoints } from '../../../shared/paths'
 import type { Project, StrokePoint } from '../../../shared/schema'
 import type { SelectionShape } from '../../../shared/selection'
 import { StudioCanvas, type SelectionToolMode } from '../canvas/StudioCanvas'
@@ -752,9 +754,30 @@ export function StudioShell({
               onSelectNode={setSelectedNodeId}
               onCommand={onCommand}
               onChangeSelectionShape={setSelectionShape}
-              onCommitStroke={(celId, points) =>
-                onCommitStroke(celId, brushSize, brushOpacity, points)
-              }
+              onCommitStroke={(celId, points) => {
+                if (points.length >= 2) {
+                  const pathData = fitPathFromPoints(
+                    points,
+                    {
+                      brushId: activeBrushId,
+                      color: brushColor,
+                      size: brushSize,
+                      opacity: brushOpacity / 100,
+                      seed: Math.floor(Math.random() * 100000),
+                      ends: 'round'
+                    },
+                    () => globalThis.crypto.randomUUID()
+                  )
+                  const actionId = globalThis.crypto.randomUUID()
+                  const res = onCommand({
+                    type: 'path.add',
+                    payload: { actionId, celId, path: pathData }
+                  })
+                  if (res.ok) setSelectedPathId(actionId)
+                  return res
+                }
+                return onCommitStroke(celId, brushSize, brushOpacity, points)
+              }}
               onCommitErase={(celId, points) =>
                 onCommitErase(celId, eraserSize, eraserOpacity, points)
               }
@@ -839,6 +862,132 @@ export function StudioShell({
 
         {manchMode || rightPanelMode !== null ? (
           <aside className="rm-right-col" data-testid="studio-right-col">
+            {selectedPathId && project.paths[selectedPathId] ? (
+              <Panel title="Path appearance">
+                {(() => {
+                  const selPath = project.paths[selectedPathId]!
+                  const st = selPath.stroke
+                  return (
+                    <div className="rm-new-form" data-testid="path-appearance-panel">
+                      <div className="rm-field">
+                        <span className="rm-field-label">Brush style</span>
+                        <select
+                          className="rm-select"
+                          value={st?.brushId ?? activeBrushId}
+                          onChange={(e) =>
+                            onCommand({
+                              type: 'path.appearance',
+                              payload: { actionId: selectedPathId, brushId: e.target.value }
+                            })
+                          }
+                        >
+                          {BUILTIN_BRUSHES.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <SliderWithInput
+                        label="Path width"
+                        value={Math.round(st?.size ?? 4)}
+                        min={1}
+                        max={200}
+                        unit="px"
+                        onChange={(v) =>
+                          onCommand({
+                            type: 'path.appearance',
+                            payload: { actionId: selectedPathId, size: v }
+                          })
+                        }
+                      />
+                      <SliderWithInput
+                        label="Path opacity"
+                        value={Math.round((st?.opacity ?? 1) * 100)}
+                        min={1}
+                        max={100}
+                        unit="%"
+                        onChange={(v) =>
+                          onCommand({
+                            type: 'path.appearance',
+                            payload: { actionId: selectedPathId, opacity: v / 100 }
+                          })
+                        }
+                      />
+                      <div className="rm-chip-row">
+                        <Button
+                          variant={st?.ends === 'round' ? 'primary' : 'secondary'}
+                          onClick={() =>
+                            onCommand({
+                              type: 'path.appearance',
+                              payload: { actionId: selectedPathId, ends: 'round' }
+                            })
+                          }
+                        >
+                          Round
+                        </Button>
+                        <Button
+                          variant={st?.ends === 'tapered' ? 'primary' : 'secondary'}
+                          onClick={() =>
+                            onCommand({
+                              type: 'path.appearance',
+                              payload: { actionId: selectedPathId, ends: 'tapered' }
+                            })
+                          }
+                        >
+                          Tapered
+                        </Button>
+                        <Button
+                          variant={st?.ends === 'butt' ? 'primary' : 'secondary'}
+                          onClick={() =>
+                            onCommand({
+                              type: 'path.appearance',
+                              payload: { actionId: selectedPathId, ends: 'butt' }
+                            })
+                          }
+                        >
+                          Butt
+                        </Button>
+                      </div>
+                      <div className="rm-chip-row">
+                        <Button
+                          variant={selPath.fill ? 'primary' : 'secondary'}
+                          onClick={() =>
+                            onCommand({
+                              type: 'path.appearance',
+                              payload: {
+                                actionId: selectedPathId,
+                                fill: selPath.fill ? null : brushColor
+                              }
+                            })
+                          }
+                        >
+                          {selPath.fill ? 'Clear fill' : 'Fill color'}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          onClick={() =>
+                            onCommand({
+                              type: 'path.appearance',
+                              payload: {
+                                actionId: selectedPathId,
+                                widthProfile: [
+                                  { t: 0, factor: 0.2 },
+                                  { t: 0.5, factor: 1.5 },
+                                  { t: 1, factor: 0.2 }
+                                ]
+                              }
+                            })
+                          }
+                        >
+                          Bulge profile
+                        </Button>
+                      </div>
+                    </div>
+                  )
+                })()}
+              </Panel>
+            ) : null}
             {manchMode ? (
               <Panel
                 title="Manch (Rig)"
