@@ -137,7 +137,7 @@ export function deformStrokePoints(
 
   const weightByPoint = new Map<number, Weight>()
   for (const w of weights) {
-    if (w.actionId === actionId) {
+    if (w.actionId === actionId && w.pointIndex !== undefined) {
       weightByPoint.set(w.pointIndex, w)
     }
   }

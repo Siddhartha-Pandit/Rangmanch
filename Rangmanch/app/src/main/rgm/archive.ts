@@ -4,19 +4,25 @@ import { z } from 'zod'
 import {
   drawingActionSchema,
   manifestSchema,
+  pathDataSchema,
+  regionFillSchema,
   rigSchema,
+  textDataSchema,
   validateProject,
   weightSchema,
   type DrawingAction,
   type Manifest,
+  type PathData,
   type Project,
+  type RegionFill,
   type Rig,
   type StrokePoint,
+  type TextData,
   type Weight
 } from '../../shared/schema'
 
 export const RGM_MIMETYPE = 'application/x-rangmanch'
-export const RGM_SCHEMA_VERSION = 1
+export const RGM_SCHEMA_VERSION = 2
 export const MAX_ENTRY_BYTES = 256 * 1024 * 1024 // 256 MB per entry
 export const MAX_TOTAL_BYTES = 1024 * 1024 * 1024 // 1 GB total uncompressed
 
@@ -128,6 +134,21 @@ export function serializeRgmArchive(project: Project, appVersion = '0.1.0'): Uin
     addEntry(`cels/${cel.id}.bin`, celBinBytes)
   }
 
+  for (const [actionId, pathData] of Object.entries(project.paths)) {
+    addEntry(`paths/${actionId}.json`, encoder.encode(JSON.stringify(pathData, null, 2)))
+  }
+
+  for (const [actionId, textData] of Object.entries(project.texts)) {
+    addEntry(`texts/${actionId}.json`, encoder.encode(JSON.stringify(textData, null, 2)))
+  }
+
+  if (Object.keys(project.regionFills).length > 0) {
+    addEntry(
+      'regionFills.json',
+      encoder.encode(JSON.stringify(project.regionFills, null, 2))
+    )
+  }
+
   for (const rig of Object.values(project.rigs)) {
     addEntry(`rigs/${rig.id}.json`, encoder.encode(JSON.stringify(rig, null, 2)))
     const rigWeights = project.weights[rig.id] ?? []
@@ -138,6 +159,9 @@ export function serializeRgmArchive(project: Project, appVersion = '0.1.0'): Uin
     ...project,
     actions: undefined,
     strokePoints: undefined,
+    paths: undefined,
+    texts: undefined,
+    regionFills: undefined,
     rigs: undefined,
     weights: undefined
   }
@@ -223,6 +247,9 @@ export function parseRgmArchive(archiveBytes: Uint8Array): ParseRgmResult {
     const rawProject = JSON.parse(decoder.decode(projectBytes)) as Record<string, unknown>
     const actions: Record<string, DrawingAction> = {}
     const strokePoints: Record<string, StrokePoint[]> = {}
+    const paths: Record<string, PathData> = {}
+    const texts: Record<string, TextData> = {}
+    let regionFills: Record<string, RegionFill> = {}
     const rigs: Record<string, Rig> = {}
     const weights: Record<string, Weight[]> = {}
 
@@ -263,6 +290,28 @@ export function parseRgmArchive(archiveBytes: Uint8Array): ParseRgmResult {
           action.pointOffset,
           action.pointCount
         )
+        if (action.type === 'path') {
+          const pBytes = entries[`paths/${action.id}.json`]
+          if (pBytes) {
+            const pParsed = pathDataSchema.safeParse(JSON.parse(decoder.decode(pBytes)))
+            if (pParsed.success) paths[action.id] = pParsed.data
+          }
+        } else if (action.type === 'text') {
+          const tBytes = entries[`texts/${action.id}.json`]
+          if (tBytes) {
+            const tParsed = textDataSchema.safeParse(JSON.parse(decoder.decode(tBytes)))
+            if (tParsed.success) texts[action.id] = tParsed.data
+          }
+        }
+      }
+    }
+
+    if (entries['regionFills.json']) {
+      const rfParsed = z
+        .record(z.string().uuid(), regionFillSchema)
+        .safeParse(JSON.parse(decoder.decode(entries['regionFills.json']!)))
+      if (rfParsed.success) {
+        regionFills = rfParsed.data
       }
     }
 
@@ -270,6 +319,9 @@ export function parseRgmArchive(archiveBytes: Uint8Array): ParseRgmResult {
       ...rawProject,
       actions,
       strokePoints,
+      paths,
+      texts,
+      regionFills,
       rigs: Object.keys(rigs).length > 0 ? rigs : (rawProject['rigs'] ?? {}),
       weights: Object.keys(weights).length > 0 ? weights : (rawProject['weights'] ?? {})
     })

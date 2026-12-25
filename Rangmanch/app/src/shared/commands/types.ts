@@ -11,7 +11,9 @@ import {
 import {
   keyframePropertySchema,
   keyframeTargetTypeSchema,
-  layerTypeSchema
+  layerTypeSchema,
+  pathDataSchema,
+  textDataSchema
 } from '../schema/project'
 import { selectionShapeSchema } from '../selection'
 
@@ -396,6 +398,62 @@ export const rigPoseCommandSchema = z.object({
   })
 })
 
+export const pathAddCommandSchema = z.object({
+  type: z.literal('path.add'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionId: uuidSchema.optional(),
+    celId: uuidSchema,
+    path: pathDataSchema
+  })
+})
+
+export const pathUpdateCommandSchema = z.object({
+  type: z.literal('path.update'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionId: uuidSchema,
+    path: pathDataSchema
+  })
+})
+
+export const pathDeleteCommandSchema = z.object({
+  type: z.literal('path.delete'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    actionId: uuidSchema
+  })
+})
+
+export const textAddCommandSchema = z.object({
+  type: z.literal('text.add'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionId: uuidSchema.optional(),
+    celId: uuidSchema,
+    text: textDataSchema
+  })
+})
+
+export const textUpdateCommandSchema = z.object({
+  type: z.literal('text.update'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionId: uuidSchema,
+    text: textDataSchema
+  })
+})
+
+export const textDeleteCommandSchema = z.object({
+  type: z.literal('text.delete'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    actionId: uuidSchema
+  })
+})
+
 export const commandSchema = z.discriminatedUnion('type', [
   addLayerCommandSchema,
   deleteLayerCommandSchema,
@@ -429,7 +487,13 @@ export const commandSchema = z.discriminatedUnion('type', [
   rigDeleteBoneCommandSchema,
   rigAutoWeightsCommandSchema,
   rigPaintWeightsCommandSchema,
-  rigPoseCommandSchema
+  rigPoseCommandSchema,
+  pathAddCommandSchema,
+  pathUpdateCommandSchema,
+  pathDeleteCommandSchema,
+  textAddCommandSchema,
+  textUpdateCommandSchema,
+  textDeleteCommandSchema
 ])
 
 export type AppCommand = z.infer<typeof commandSchema>

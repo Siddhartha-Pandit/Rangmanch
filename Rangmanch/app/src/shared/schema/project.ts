@@ -82,7 +82,77 @@ export const assetSchema = z.object({
 
 export type Asset = z.infer<typeof assetSchema>
 
-export const actionTypeSchema = z.enum(['stroke', 'erase', 'smudge', 'fill'])
+export const actionTypeSchema = z.enum(['stroke', 'erase', 'smudge', 'fill', 'path', 'text'])
+
+export const pathNodeSchema = z.object({
+  id: uuidSchema,
+  x: z.number().finite(),
+  y: z.number().finite(),
+  inX: z.number().finite().default(0),
+  inY: z.number().finite().default(0),
+  outX: z.number().finite().default(0),
+  outY: z.number().finite().default(0),
+  kind: z.enum(['corner', 'smooth']).default('corner')
+})
+
+export type PathNode = z.infer<typeof pathNodeSchema>
+
+export const subpathSchema = z.object({
+  closed: z.boolean().default(false),
+  nodes: z.array(pathNodeSchema).min(2)
+})
+
+export type Subpath = z.infer<typeof subpathSchema>
+
+export const pathStrokeStyleSchema = z.object({
+  brushId: z.string().min(1).default('pen-gel'),
+  color: rgbHexColorSchema,
+  size: z.number().min(1).max(1000),
+  opacity: z.number().min(0.01).max(1),
+  seed: z.number().int().default(1),
+  ends: z.enum(['round', 'butt', 'tapered']).default('round')
+})
+
+export type PathStrokeStyle = z.infer<typeof pathStrokeStyleSchema>
+
+export const widthProfileStopSchema = z.object({
+  t: z.number().min(0).max(1),
+  factor: z.number().min(0).max(4)
+})
+
+export const pathDataSchema = z.object({
+  subpaths: z.array(subpathSchema).min(1),
+  stroke: pathStrokeStyleSchema.nullable(),
+  fill: rgbHexColorSchema.nullable().default(null),
+  widthProfile: z.array(widthProfileStopSchema).default([])
+})
+
+export type PathData = z.infer<typeof pathDataSchema>
+
+export const regionFillSchema = z.object({
+  id: uuidSchema,
+  pathIds: z.array(uuidSchema).min(1),
+  x: z.number().finite(),
+  y: z.number().finite(),
+  color: rgbHexColorSchema
+})
+
+export type RegionFill = z.infer<typeof regionFillSchema>
+
+export const textAlignSchema = z.enum(['left', 'center', 'right'])
+
+export const textDataSchema = z.object({
+  content: z.string().min(1),
+  fontId: z.string().min(1).default('Mukta'),
+  size: z.number().min(4).max(1000).default(48),
+  x: z.number().finite(),
+  y: z.number().finite(),
+  spacing: z.number().finite().default(0),
+  align: textAlignSchema.default('left'),
+  color: rgbHexColorSchema
+})
+
+export type TextData = z.infer<typeof textDataSchema>
 
 export const fillParamsSchema = z.object({
   x: z.number().finite(),
@@ -146,7 +216,8 @@ export type Rig = z.infer<typeof rigSchema>
 
 export const weightSchema = z.object({
   actionId: uuidSchema,
-  pointIndex: z.number().int().min(0),
+  pointIndex: z.number().int().min(0).optional(),
+  nodeId: uuidSchema.optional(),
   boneIds: z.array(uuidSchema).min(1).max(4),
   values: z.array(z.number().min(0).max(1)).min(1).max(4)
 })
@@ -190,6 +261,9 @@ export const projectSchema = z.object({
   cels: z.record(uuidSchema, celSchema),
   actions: z.record(uuidSchema, drawingActionSchema).default({}),
   strokePoints: z.record(uuidSchema, z.array(pointSchema)).default({}),
+  paths: z.record(uuidSchema, pathDataSchema).default({}),
+  texts: z.record(uuidSchema, textDataSchema).default({}),
+  regionFills: z.record(uuidSchema, regionFillSchema).default({}),
   assets: z.record(z.string().min(1), assetSchema),
   rigs: z.record(uuidSchema, rigSchema),
   weights: z.record(uuidSchema, z.array(weightSchema)).default({}),

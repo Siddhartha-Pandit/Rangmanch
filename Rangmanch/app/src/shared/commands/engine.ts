@@ -74,6 +74,9 @@ export function createEmptyProject(options: CreateProjectOptions = {}): Project 
     cels: { [celId]: cel },
     actions: {},
     strokePoints: {},
+    paths: {},
+    texts: {},
+    regionFills: {},
     assets: {},
     rigs: {},
     weights: {},
@@ -1560,6 +1563,174 @@ export class CommandProcessor {
                 easing: 'linear'
               }
             ],
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.add': {
+        const cel = current.cels[command.payload.celId]
+        if (!cel) return { ok: false, error: `Cel "${command.payload.celId}" not found` }
+        const layer = current.layers[cel.layerId]
+        if (!layer || layer.type !== 'drawing') {
+          return { ok: false, error: 'Path requires an active drawing layer' }
+        }
+        if (layer.locked || !layer.visible) {
+          return { ok: false, error: 'Unlock or show this layer to draw' }
+        }
+        const actionId = command.payload.actionId ?? newId()
+        const style = command.payload.path.stroke
+        const action: DrawingAction = {
+          id: actionId,
+          type: 'path',
+          brushId: style?.brushId ?? 'pen-gel',
+          color: style?.color ?? command.payload.path.fill ?? '#1E1E22',
+          size: style?.size ?? 4,
+          opacity: style?.opacity ?? 1,
+          seed: style?.seed ?? 1,
+          transform: { ...DEFAULT_TRANSFORM },
+          source: command.source ?? 'user',
+          pointOffset: 0,
+          pointCount: 0
+        }
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: {
+              ...current.cels,
+              [cel.id]: { ...cel, actionIds: [...cel.actionIds, actionId] }
+            },
+            actions: { ...current.actions, [actionId]: action },
+            paths: { ...current.paths, [actionId]: command.payload.path },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.update': {
+        const existing = current.paths[command.payload.actionId]
+        if (!existing) {
+          return { ok: false, error: `Path "${command.payload.actionId}" not found` }
+        }
+        return {
+          ok: true,
+          project: {
+            ...current,
+            paths: { ...current.paths, [command.payload.actionId]: command.payload.path },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.delete': {
+        const cel = current.cels[command.payload.celId]
+        if (!cel || !cel.actionIds.includes(command.payload.actionId)) {
+          return { ok: false, error: 'Path not found in cel' }
+        }
+        const nextActions = { ...current.actions }
+        delete nextActions[command.payload.actionId]
+        const nextPaths = { ...current.paths }
+        delete nextPaths[command.payload.actionId]
+        const nextRegionFills = { ...current.regionFills }
+        for (const [rfId, rf] of Object.entries(nextRegionFills)) {
+          if (rf.pathIds.includes(command.payload.actionId)) {
+            delete nextRegionFills[rfId]
+          }
+        }
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: {
+              ...current.cels,
+              [cel.id]: {
+                ...cel,
+                actionIds: cel.actionIds.filter((id) => id !== command.payload.actionId)
+              }
+            },
+            actions: nextActions,
+            paths: nextPaths,
+            regionFills: nextRegionFills,
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'text.add': {
+        const cel = current.cels[command.payload.celId]
+        if (!cel) return { ok: false, error: `Cel "${command.payload.celId}" not found` }
+        const layer = current.layers[cel.layerId]
+        if (!layer || layer.type !== 'drawing') {
+          return { ok: false, error: 'Text requires an active drawing layer' }
+        }
+        if (layer.locked || !layer.visible) {
+          return { ok: false, error: 'Unlock or show this layer to draw' }
+        }
+        const actionId = command.payload.actionId ?? newId()
+        const action: DrawingAction = {
+          id: actionId,
+          type: 'text',
+          color: command.payload.text.color,
+          size: command.payload.text.size,
+          opacity: 1,
+          seed: 0,
+          transform: { ...DEFAULT_TRANSFORM },
+          source: command.source ?? 'user',
+          pointOffset: 0,
+          pointCount: 0
+        }
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: {
+              ...current.cels,
+              [cel.id]: { ...cel, actionIds: [...cel.actionIds, actionId] }
+            },
+            actions: { ...current.actions, [actionId]: action },
+            texts: { ...current.texts, [actionId]: command.payload.text },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'text.update': {
+        if (!current.texts[command.payload.actionId]) {
+          return { ok: false, error: `Text "${command.payload.actionId}" not found` }
+        }
+        return {
+          ok: true,
+          project: {
+            ...current,
+            texts: { ...current.texts, [command.payload.actionId]: command.payload.text },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'text.delete': {
+        const cel = current.cels[command.payload.celId]
+        if (!cel || !cel.actionIds.includes(command.payload.actionId)) {
+          return { ok: false, error: 'Text not found in cel' }
+        }
+        const nextActions = { ...current.actions }
+        delete nextActions[command.payload.actionId]
+        const nextTexts = { ...current.texts }
+        delete nextTexts[command.payload.actionId]
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: {
+              ...current.cels,
+              [cel.id]: {
+                ...cel,
+                actionIds: cel.actionIds.filter((id) => id !== command.payload.actionId)
+              }
+            },
+            actions: nextActions,
+            texts: nextTexts,
             updatedAt: now
           }
         }

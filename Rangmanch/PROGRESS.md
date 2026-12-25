@@ -1,9 +1,9 @@
 # Rangmanch: progress
  
 ## Current position
-- **Current step:** 24. Path model and file version 2
-- **Last finished task:** 23.3 Fix any gaps discovered during the audit and record the feature-by-feature report in `PROGRESS.md`
-- **Next action:** implement Step 24 (Path and Text records in Data Schema, `.rgm` v2 upgrade from v1, and path/text commands)
+- **Current step:** 25. Selection and node tools
+- **Last finished task:** 24.3 Add `path.add`, `path.update`, `path.delete`, `text.add`, `text.update`, `text.delete` commands in `CommandProcessor` + unit tests
+- **Next action:** implement Step 25 (Arrow tool `V` & Node tool `A`, node/handle/segment editing, add/delete/break/join/corner-smooth, MCP tools, and unit/E2E tests)
 - **Last updated:** 2026-12-25
  
 ## Steps
@@ -34,8 +34,8 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 21 | Settings, testing and fixes | Done | `npm run typecheck`, `npm run build`, `npm test` (41/41), `npm run test:e2e` (1/1) |
 | 22 | Deploy | Blocked | `npm run dist:dir` succeeded (`dist/win-unpacked/Rangmanch.exe`); waiting on signing certs & clean-machine macOS/Linux/Windows install verification |
 | 23 | Check what exists | Done | PRD Features 1–14 audited: all 14 Working (`npm run typecheck`, `npm test` 41/41, `npm run test:e2e` 1/1) |
-| 24 | Path model and file version 2 | In progress | |
-| 25 | Selection and node tools | Not started | |
+| 24 | Path model and file version 2 | Done | `npm run typecheck`, `npm run build`, `npm test` (43/43) |
+| 25 | Selection and node tools | In progress | |
 | 26 | Pen and shapes | Not started | |
 | 27 | Path brush and appearance | Not started | |
 | 28 | Shape builder, live paint and pathfinder | Not started | |
@@ -43,9 +43,9 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 30 | Rigging and release check | Not started | |
  
 ## Tasks for the current step
-- [ ] 24.1 Add Path (`subpaths`, `stroke`, `fill`, `widthProfile`), Node (`id`, `x`, `y`, `inX`, `inY`, `outX`, `outY`, `kind`), RegionFill (live paint), Text (`content`, `fontId`, `size`, `x`, `y`, `spacing`, `align`, `color`), and Weight (`nodeId`) to `src/shared/schema/`
-- [ ] 24.2 Upgrade `.rgm` archive reader/writer to schema version 2 (`src/main/rgm/archive.ts`) with step-by-step v1 -> v2 upgrade preserving v1 strokes unchanged
-- [ ] 24.3 Add `path.add`, `path.update`, `path.delete`, `text.add`, `text.update`, `text.delete` commands in `CommandProcessor` + unit tests verifying v1 upgrade and v2 save/reopen/undo
+- [ ] 25.1 Implement vector path math & node operations (`src/shared/paths.ts`): Bezier flattening, hit-testing, move/scale/rotate/flip paths, drag node/handle/segment, insert node, delete node (remove path if < 2 nodes), break/join paths, corner/smooth toggle
+- [ ] 25.2 Add `path.transform`, `path.nodeMove`, `path.nodeInsert`, `path.nodeDelete`, `path.nodeKind`, `path.break`, `path.join` commands in `CommandProcessor` (usable by mouse and MCP) + unit tests
+- [ ] 25.3 Render editable paths in `StudioCanvas` + add Arrow (`V`) & Node (`A`) tools in `StudioShell` and E2E test
  
 ## Tasks completed for step 22
 - [x] 22.1 Add `electron-builder.yml` (Windows NSIS, macOS DMG, Linux AppImage, `.rgm` file association) and `package.json` dist scripts
