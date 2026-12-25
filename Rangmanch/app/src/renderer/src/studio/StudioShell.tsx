@@ -812,56 +812,6 @@ export function StudioShell({
                 ) : null}
               </div>
             ) : null}
-            {activeTool === 'node' && selectedPathId && selectedNodeId ? (
-              <div className="rm-topbar-group" role="group" aria-label="Node controls">
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    onCommand({
-                      type: 'path.nodeKind',
-                      payload: { actionId: selectedPathId, nodeId: selectedNodeId, kind: 'smooth' }
-                    })
-                  }
-                >
-                  Smooth
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    onCommand({
-                      type: 'path.nodeKind',
-                      payload: { actionId: selectedPathId, nodeId: selectedNodeId, kind: 'corner' }
-                    })
-                  }
-                >
-                  Corner
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    onCommand({
-                      type: 'path.break',
-                      payload: { actionId: selectedPathId, nodeId: selectedNodeId }
-                    })
-                  }
-                >
-                  Break
-                </Button>
-                {activeCelId ? (
-                  <ToolButton
-                    label="Delete node"
-                    icon={<Trash2 size={18} />}
-                    onClick={() => {
-                      onCommand({
-                        type: 'path.nodeDelete',
-                        payload: { celId: activeCelId, actionId: selectedPathId, nodeId: selectedNodeId }
-                      })
-                      setSelectedNodeId(null)
-                    }}
-                  />
-                ) : null}
-              </div>
-            ) : null}
             <span className="rm-empty-hint rm-tabular" data-testid="studio-stage-info">
               {project.name} · {project.width} × {project.height} ·{' '}
               {Object.keys(project.actions).length} strokes

@@ -1291,7 +1291,7 @@ export function StudioCanvas({
         aspectRatio: `${project.width} / ${project.height}`,
         transform: `translate(${viewPanX - camAtFrame.x}px, ${viewPanY - camAtFrame.y}px) scale(${viewZoom * camAtFrame.zoom}) rotate(${viewRotationDeg + camAtFrame.rotation}deg)`,
         transformOrigin: 'center center',
-        background: project.background ?? 'transparent'
+        background: project.background ?? '#FFFFFF'
       }}
     >
       {project.layerOrder.map((lid) => {
