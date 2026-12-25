@@ -12,7 +12,7 @@ export const shortcutsSchema = z.object({
 })
 
 export const appSettingsSchema = z.object({
-  theme: z.enum(['light', 'dark']).default('light'),
+  theme: z.enum(['system', 'light', 'dark']).default('system'),
   aiEnabled: z.boolean().default(false),
   brushSize: z.number().min(1).max(1000).default(16),
   brushOpacity: z.number().min(1).max(100).default(100),

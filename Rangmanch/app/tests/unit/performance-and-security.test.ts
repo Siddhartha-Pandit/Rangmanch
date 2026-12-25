@@ -53,7 +53,7 @@ describe('TRD performance targets and settings persistence', () => {
     const dir = mkdtempSync(join(tmpdir(), 'rangmanch-settings-'))
     try {
       const store = new LocalSettingsStore(dir)
-      expect(store.load().theme).toBe('light')
+      expect(store.load().theme).toBe('system')
       store.save({ theme: 'dark', brushSize: 32, shortcuts: { brush: 'p', eraser: 'e', fill: 'g', selection: 'l', fitView: '0', play: ' ' } })
       const reloaded = store.load()
       expect(reloaded.theme).toBe('dark')

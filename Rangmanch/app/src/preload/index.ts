@@ -68,7 +68,7 @@ export interface RangmanchBridge {
   disconnectMcp: () => Promise<{ ok: true }>
   getSettings: () => Promise<AppSettings>
   saveSettings: (partial: Partial<AppSettings>) => Promise<AppSettings>
-  syncMenuState: (state: { theme: 'light' | 'dark'; autoSave: boolean }) => Promise<{ ok: true }>
+  syncMenuState: (state: { theme: 'system' | 'light' | 'dark'; autoSave: boolean }) => Promise<{ ok: true }>
   onMenuAction: (callback: (action: string) => void) => () => void
   onMcpApprovalRequest: (callback: (clientInfo: string) => void) => () => void
   onMcpToolCall: (

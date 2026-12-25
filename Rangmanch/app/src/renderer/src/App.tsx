@@ -10,7 +10,7 @@ import { useProjectStore } from './store/projectStore'
 import { StudioShell } from './studio/StudioShell'
 import type { ThemeMode } from './theme/tokens'
 
-function getInitialTheme(): ThemeMode {
+function getSystemTheme(): ThemeMode {
   if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
     return 'dark'
   }
@@ -18,7 +18,9 @@ function getInitialTheme(): ThemeMode {
 }
 
 export function App(): JSX.Element {
-  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme)
+  const [themePreference, setThemePreference] = useState<'system' | 'light' | 'dark'>('system')
+  const [systemTheme, setSystemTheme] = useState<ThemeMode>(getSystemTheme)
+  const theme: ThemeMode = themePreference === 'system' ? systemTheme : themePreference
   const screen = useProjectStore((s) => s.screen)
   const project = useProjectStore((s) => s.project)
   const activeLayerId = useProjectStore((s) => s.activeLayerId)
@@ -85,17 +87,28 @@ export function App(): JSX.Element {
   const [aiLogs, setAiLogs] = useState<McpActionLogEntry[]>([])
 
   useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
+    if (!mq) return
+    const onChange = (e: MediaQueryListEvent): void => {
+      setSystemTheme(e.matches ? 'dark' : 'light')
+    }
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+
+  useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
     const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
-    void bridge?.syncMenuState?.({ theme, autoSave: autoSaveEnabled })
-  }, [theme, autoSaveEnabled])
+    void bridge?.syncMenuState?.({ theme: themePreference, autoSave: autoSaveEnabled })
+  }, [theme, themePreference, autoSaveEnabled])
 
   useEffect(() => {
     const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
     if (!bridge?.onMenuAction) return
     return bridge.onMenuAction((action) => {
-      if (action === 'theme:light') setTheme('light')
-      else if (action === 'theme:dark') setTheme('dark')
+      if (action === 'theme:system') setThemePreference('system')
+      else if (action === 'theme:light') setThemePreference('light')
+      else if (action === 'theme:dark') setThemePreference('dark')
     })
   }, [])
 
@@ -311,7 +324,11 @@ export function App(): JSX.Element {
     }
   }
 
-  const toggleTheme = (): void => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
+  const toggleTheme = (): void =>
+    setThemePreference((prev) => {
+      const current = prev === 'system' ? systemTheme : prev
+      return current === 'light' ? 'dark' : 'light'
+    })
 
   const approvalModal = (
     <Dialog

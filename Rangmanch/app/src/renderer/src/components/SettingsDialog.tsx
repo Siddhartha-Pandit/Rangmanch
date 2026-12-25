@@ -1,12 +1,14 @@
 import { RefreshCw } from 'lucide-react'
 import { useEffect, useState, type JSX } from 'react'
 import type { RangmanchBridge } from '../../../preload/index'
-import type { ThemeMode } from '../theme/tokens'
 import { Button, Dialog, Input } from './ui'
+
+export type ThemePreference = 'system' | 'light' | 'dark'
 
 export interface SettingsDialogProps {
   open: boolean
-  theme: ThemeMode
+  theme: ThemePreference
+  onSelectTheme?: (theme: ThemePreference) => void
   onToggleTheme: () => void
   onClose: () => void
 }
@@ -14,6 +16,7 @@ export interface SettingsDialogProps {
 export function SettingsDialog({
   open,
   theme,
+  onSelectTheme,
   onToggleTheme,
   onClose
 }: SettingsDialogProps): JSX.Element | null {
@@ -78,9 +81,20 @@ export function SettingsDialog({
             <button
               type="button"
               className="rm-chip-btn"
+              data-active={theme === 'system' ? 'true' : 'false'}
+              onClick={() => {
+                if (onSelectTheme) onSelectTheme('system')
+              }}
+            >
+              System
+            </button>
+            <button
+              type="button"
+              className="rm-chip-btn"
               data-active={theme === 'light' ? 'true' : 'false'}
               onClick={() => {
-                if (theme !== 'light') onToggleTheme()
+                if (onSelectTheme) onSelectTheme('light')
+                else if (theme !== 'light') onToggleTheme()
               }}
             >
               Light
@@ -90,7 +104,8 @@ export function SettingsDialog({
               className="rm-chip-btn"
               data-active={theme === 'dark' ? 'true' : 'false'}
               onClick={() => {
-                if (theme !== 'dark') onToggleTheme()
+                if (onSelectTheme) onSelectTheme('dark')
+                else if (theme !== 'dark') onToggleTheme()
               }}
             >
               Dark

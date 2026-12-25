@@ -147,7 +147,7 @@ test('Start screen, New project presets, and Studio shell in light and dark them
             'Theme'
           ])
         )
-        expect(menuInfo.themeLabels).toEqual(['Light', 'Dark'])
+        expect(menuInfo.themeLabels).toEqual(['System', 'Light', 'Dark'])
 
         // Trigger Export dialog via File -> Export... menu action
         await electronApp.evaluate(({ BrowserWindow }) => {

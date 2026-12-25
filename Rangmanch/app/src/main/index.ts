@@ -87,7 +87,7 @@ export function createMainWindow(): BrowserWindow {
   return mainWindow
 }
 
-function buildAppMenu(theme: 'light' | 'dark' = 'light', autoSave = true): void {
+function buildAppMenu(theme: 'system' | 'light' | 'dark' = 'system', autoSave = true): void {
   const sendAction = (action: string): void => {
     mainWindowRef?.webContents.send('menu:action', action)
   }
@@ -114,6 +114,12 @@ function buildAppMenu(theme: 'light' | 'dark' = 'light', autoSave = true): void 
         {
           label: 'Theme',
           submenu: [
+            {
+              label: 'System',
+              type: 'radio',
+              checked: theme === 'system',
+              click: () => sendAction('theme:system')
+            },
             {
               label: 'Light',
               type: 'radio',
@@ -438,7 +444,7 @@ function registerIpcHandlers(storage: LocalProjectStorage): void {
   )
   ipcMain.handle(
     'menu:sync',
-    async (_event, state: { theme: 'light' | 'dark'; autoSave: boolean }) => {
+    async (_event, state: { theme: 'system' | 'light' | 'dark'; autoSave: boolean }) => {
       buildAppMenu(state.theme, state.autoSave)
       return { ok: true }
     }
