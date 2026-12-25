@@ -2,8 +2,8 @@
  
 ## Current position
 - **Current step:** 25. Selection and node tools
-- **Last finished task:** 24.3 Add `path.add`, `path.update`, `path.delete`, `text.add`, `text.update`, `text.delete` commands in `CommandProcessor` + unit tests
-- **Next action:** implement Step 25 (Arrow tool `V` & Node tool `A`, node/handle/segment editing, add/delete/break/join/corner-smooth, MCP tools, and unit/E2E tests)
+- **Last finished task:** UI text-selection fix (`user-select: none` globally except inputs, `Ctrl+A` / Electron Edit -> Select All canvas-only selection, E2E test across all panels & dialogs)
+- **Next action:** Complete remaining Step 22 release-signing / clean-machine install verification when ready
 - **Last updated:** 2026-12-25
  
 ## Steps

@@ -103,12 +103,36 @@ export function App(): JSX.Element {
   }, [theme, themePreference, autoSaveEnabled])
 
   useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent): void => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'a') {
+        const target = e.target as HTMLElement | null
+        const isEditable =
+          Boolean(target) &&
+          (target!.tagName === 'INPUT' ||
+            target!.tagName === 'TEXTAREA' ||
+            target!.isContentEditable)
+        if (!isEditable) {
+          e.preventDefault()
+        }
+      }
+    }
+    window.addEventListener('keydown', handleGlobalKeyDown, true)
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown, true)
+  }, [])
+
+  useEffect(() => {
     const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
     if (!bridge?.onMenuAction) return
     return bridge.onMenuAction((action) => {
       if (action === 'theme:system') setThemePreference('system')
       else if (action === 'theme:light') setThemePreference('light')
       else if (action === 'theme:dark') setThemePreference('dark')
+      else if (action === 'edit:select-all') {
+        const active = document.activeElement as HTMLElement | null
+        if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
+          ;(active as HTMLInputElement | HTMLTextAreaElement).select()
+        }
+      }
     })
   }, [])
 

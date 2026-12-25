@@ -280,3 +280,144 @@ test('Start screen, New project presets, and Studio shell in light and dark them
     await electronApp.close()
   }
 })
+
+test('UI text cannot be selected anywhere outside input fields and Ctrl+A selects canvas content only', async () => {
+  test.setTimeout(60_000)
+  const appDir = resolve(__dirname, '../..')
+  const electronApp = await electron.launch({
+    args: [resolve(appDir, 'out/main/index.js')]
+  })
+
+  try {
+    const window = await electronApp.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+
+    const getSelectionText = async () =>
+      window.evaluate(() => globalThis.getSelection()?.toString().trim() ?? '')
+
+    // 1. StartScreen: Ctrl+A and mouse drag must not select UI text
+    await expect(window.getByTestId('start-screen')).toBeVisible()
+    const modKey = process.platform === 'darwin' ? 'Meta' : 'Control'
+    await window.keyboard.press(`${modKey}+a`)
+    expect(await getSelectionText()).toBe('')
+
+    const startBox = await window.getByTestId('start-screen').boundingBox()
+    if (startBox) {
+      await window.mouse.move(startBox.x + 20, startBox.y + 20)
+      await window.mouse.down()
+      await window.mouse.move(startBox.x + 300, startBox.y + 180, { steps: 5 })
+      await window.mouse.up()
+      expect(await getSelectionText()).toBe('')
+    }
+
+    // 2. NewProjectDialog: Ctrl+A outside input does not select dialog text; inside input selects only input text
+    await window.getByTestId('new-project-btn').click()
+    const newProjectDlg = window.getByRole('dialog', { name: 'New project' })
+    await expect(newProjectDlg).toBeVisible()
+    const dlgBox = await newProjectDlg.boundingBox()
+    if (dlgBox) {
+      await window.mouse.click(dlgBox.x + 15, dlgBox.y + 15)
+      await window.keyboard.press(`${modKey}+a`)
+      expect(await getSelectionText()).toBe('')
+    }
+
+    const nameInput = newProjectDlg.locator('input').first()
+    await nameInput.fill('SelectionTest')
+    await nameInput.focus()
+    await window.keyboard.press(`${modKey}+a`)
+    const inputSel = await window.evaluate(() => {
+      const el = document.activeElement as HTMLInputElement | null
+      if (!el) return ''
+      return el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0)
+    })
+    expect(inputSel).toBe('SelectionTest')
+    expect(await getSelectionText()).toBe('SelectionTest')
+
+    // 3. Create project & enter Studio
+    await window.getByTestId('create-project-btn').click()
+    await expect(window.getByTestId('studio-topbar')).toBeVisible()
+
+    // Draw a stroke on canvas
+    const canvas = window.getByTestId('studio-canvas')
+    const cBox = await canvas.boundingBox()
+    expect(cBox).toBeTruthy()
+    if (cBox) {
+      await window.mouse.move(cBox.x + 120, cBox.y + 120)
+      await window.mouse.down()
+      await window.mouse.move(cBox.x + 220, cBox.y + 180, { steps: 5 })
+      await window.mouse.up()
+
+      // Drag starting on canvas and leaving onto right panel/statusbar must not select UI text
+      await window.mouse.move(cBox.x + cBox.width - 30, cBox.y + cBox.height - 30)
+      await window.mouse.down()
+      await window.mouse.move(cBox.x + cBox.width + 120, cBox.y + cBox.height + 60, { steps: 5 })
+      await window.mouse.up()
+      expect(await getSelectionText()).toBe('')
+    }
+
+    // Double-click, triple-click, Shift+click, and drag across Studio UI areas
+    const statusText = window.getByTestId('studio-stage-info')
+    await expect(statusText).toContainText('2 strokes')
+    await statusText.dblclick()
+    expect(await getSelectionText()).toBe('')
+    await statusText.click({ clickCount: 3 })
+    expect(await getSelectionText()).toBe('')
+    await statusText.click({ modifiers: ['Shift'] })
+    expect(await getSelectionText()).toBe('')
+
+    for (const testId of ['studio-topbar', 'studio-tool-rail', 'studio-right-col', 'studio-timeline']) {
+      const loc = window.getByTestId(testId)
+      if (await loc.isVisible()) {
+        const box = await loc.boundingBox()
+        if (box) {
+          await window.mouse.move(box.x + 10, box.y + 10)
+          await window.mouse.down()
+          await window.mouse.move(box.x + Math.min(180, box.width - 10), box.y + Math.min(80, box.height - 10), { steps: 4 })
+          await window.mouse.up()
+          expect(await getSelectionText()).toBe('')
+        }
+      }
+    }
+
+    // Switch right panels (Layers, Color, Brushes) and ensure Ctrl+A doesn't highlight any panel text
+    for (const btnTestId of ['right-layers-btn', 'color-swatch-btn', 'right-brushes-btn']) {
+      const btn = window.getByTestId(btnTestId)
+      if (await btn.isVisible()) {
+        await btn.click()
+        await window.keyboard.press(`${modKey}+a`)
+        expect(await getSelectionText()).toBe('')
+      }
+    }
+
+    // Focus toolbar button and press Ctrl+A: no DOM selection, selects canvas object in Arrow mode
+    await window.getByTestId('tool-arrow').click()
+    await window.getByTestId('tool-arrow').focus()
+    await window.keyboard.press(`${modKey}+a`)
+    expect(await getSelectionText()).toBe('')
+    await window.keyboard.press('Delete')
+    await expect(statusText).toContainText('0 strokes')
+    await window.keyboard.press(`${modKey}+z`)
+    await expect(statusText).toContainText('2 strokes')
+
+    // Open SettingsDialog (via home screen Settings button) & ExportDialog (Ctrl+E): Ctrl+A must not select dialog text
+    await window.keyboard.press(`${modKey}+e`)
+    const exportDlg = window.getByRole('dialog').first()
+    await expect(exportDlg).toBeVisible()
+    await window.keyboard.press(`${modKey}+a`)
+    expect(await getSelectionText()).toBe('')
+    await window.keyboard.press('Escape')
+    await expect(exportDlg).not.toBeVisible()
+
+    await window.getByTestId('home-btn').click()
+    await expect(window.getByTestId('start-screen')).toBeVisible()
+    await window.getByRole('button', { name: 'Settings' }).click()
+    const settingsDlg = window.getByRole('dialog').first()
+    await expect(settingsDlg).toBeVisible()
+    await window.keyboard.press(`${modKey}+a`)
+    expect(await getSelectionText()).toBe('')
+    await window.keyboard.press('Escape')
+    await expect(settingsDlg).not.toBeVisible()
+  } finally {
+    await electronApp.close()
+  }
+})

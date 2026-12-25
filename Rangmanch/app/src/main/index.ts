@@ -140,7 +140,24 @@ function buildAppMenu(theme: 'system' | 'light' | 'dark' = 'system', autoSave = 
         { role: process.platform === 'darwin' ? 'close' : 'quit' }
       ]
     },
-    { role: 'editMenu' },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'delete' },
+        { type: 'separator' },
+        {
+          label: 'Select All',
+          accelerator: 'CmdOrCtrl+A',
+          click: () => sendAction('edit:select-all')
+        }
+      ]
+    },
     { role: 'viewMenu' },
     { role: 'windowMenu' }
   ]

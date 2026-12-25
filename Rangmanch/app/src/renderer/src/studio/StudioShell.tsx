@@ -292,9 +292,34 @@ export function StudioShell({
         case 'file:home':
           onGoHome()
           break
+        case 'edit:select-all': {
+          const active = document.activeElement as HTMLElement | null
+          if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)) {
+            break
+          }
+          if (activeTool === 'node') {
+            const targetPathIds =
+              selectedPathIds.length > 0 ? selectedPathIds : selectedPathId ? [selectedPathId] : []
+            const allNodes = targetPathIds.flatMap(
+              (pid) => project.paths[pid]?.subpaths.flatMap((sp) => sp.nodes.map((n) => n.id)) ?? []
+            )
+            if (allNodes.length > 0) {
+              setSelectedNodeIds(allNodes)
+              setSelectedNodeId(allNodes[0] ?? null)
+            }
+          } else if (activeCelId) {
+            const cel = project.cels[activeCelId]
+            const allPaths = (cel?.actionIds ?? []).filter(
+              (id) => Boolean(project.paths[id]) && !project.paths[id]?.hidden && !project.paths[id]?.locked
+            )
+            setSelectedPathIds(allPaths)
+            setSelectedPathId(allPaths[0] ?? null)
+          }
+          break
+        }
       }
     })
-  }, [onOpenProject, onSave, onToggleAutoSave, onImportMedia, onGoHome])
+  }, [onOpenProject, onSave, onToggleAutoSave, onImportMedia, onGoHome, activeTool, activeCelId, selectedPathId, selectedPathIds, project.cels, project.paths])
 
   const toggleRightPanel = (panel: 'layers' | 'color' | 'brushes' | 'ai'): void => {
     setManchMode(false)
@@ -436,16 +461,20 @@ export function StudioShell({
         }
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
         e.preventDefault()
-        if (activeTool === 'node' && selectedPathId && project.paths[selectedPathId]) {
-          const allNodes = project.paths[selectedPathId]!.subpaths.flatMap((sp) =>
-            sp.nodes.map((n) => n.id)
+        if (activeTool === 'node') {
+          const targetPathIds =
+            selectedPathIds.length > 0 ? selectedPathIds : selectedPathId ? [selectedPathId] : []
+          const allNodes = targetPathIds.flatMap(
+            (pid) => project.paths[pid]?.subpaths.flatMap((sp) => sp.nodes.map((n) => n.id)) ?? []
           )
-          setSelectedNodeIds(allNodes)
-          setSelectedNodeId(allNodes[0] ?? null)
+          if (allNodes.length > 0) {
+            setSelectedNodeIds(allNodes)
+            setSelectedNodeId(allNodes[0] ?? null)
+          }
         } else if (activeCelId) {
           const cel = project.cels[activeCelId]
           const allPaths = (cel?.actionIds ?? []).filter(
-            (id) => Boolean(project.paths[id]) && !project.paths[id]?.hidden
+            (id) => Boolean(project.paths[id]) && !project.paths[id]?.hidden && !project.paths[id]?.locked
           )
           setSelectedPathIds(allPaths)
           setSelectedPathId(allPaths[0] ?? null)
