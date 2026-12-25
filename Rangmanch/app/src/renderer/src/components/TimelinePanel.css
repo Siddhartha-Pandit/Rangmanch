@@ -75,3 +75,36 @@
 .rm-frame-cell[data-current='true'] {
   border: 2px solid var(--rm-primary);
 }
+
+.rm-audio-clip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  border-radius: 4px;
+  border: 1px solid var(--rm-secondary);
+  background: rgba(31, 78, 154, 0.16);
+  cursor: grab;
+  user-select: none;
+  overflow: hidden;
+}
+
+.rm-audio-clip-wrap:active {
+  cursor: grabbing;
+}
+
+.rm-audio-trim-handle {
+  width: 6px;
+  height: 100%;
+  background: var(--rm-secondary);
+  cursor: ew-resize;
+  flex-shrink: 0;
+}
+
+.rm-audio-waveform {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: block;
+  color: var(--rm-secondary);
+}

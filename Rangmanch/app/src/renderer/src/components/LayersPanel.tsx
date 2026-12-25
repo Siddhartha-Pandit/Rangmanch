@@ -106,19 +106,25 @@ export function LayersPanel({
     }
   }
 
-  const handleDelete = (): void => {
-    if (!activeLayer) return
+  const handleDeleteById = (layerId: string): void => {
     const res = onCommand({
       type: 'layer.delete',
-      payload: { layerId: activeLayer.id }
+      payload: { layerId }
     })
     if (res.ok) {
       setErrorMsg(null)
-      const remaining = project.layerOrder.filter((id) => id !== activeLayer.id)
-      if (remaining[0]) onSelectLayer(remaining[0])
+      if (layerId === activeLayerId) {
+        const remaining = project.layerOrder.filter((id) => id !== layerId)
+        if (remaining[0]) onSelectLayer(remaining[0])
+      }
     } else if (res.error) {
       setErrorMsg(res.error)
     }
+  }
+
+  const handleDelete = (): void => {
+    if (!activeLayer) return
+    handleDeleteById(activeLayer.id)
   }
 
   return (
@@ -267,13 +273,22 @@ export function LayersPanel({
                 />
                 <ToolButton
                   label={layer.locked ? 'Unlock layer' : 'Lock layer'}
-                  icon={layer.locked ? <Lock size={16} /> : <Unlock size={16} />}
+                  icon={layer.locked ? <Lock size={14} /> : <Unlock size={14} />}
                   onClick={(e) => {
                     e.stopPropagation()
                     run({
                       type: 'layer.update',
                       payload: { layerId: layer.id, locked: !layer.locked }
                     })
+                  }}
+                />
+                <ToolButton
+                  label={`Delete ${layer.name}`}
+                  data-testid={`delete-row-${layer.name}`}
+                  icon={<Trash2 size={14} />}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleDeleteById(layer.id)
                   }}
                 />
               </div>

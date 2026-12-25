@@ -36,12 +36,17 @@
 .rm-layer-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   padding: 4px 6px;
   border-radius: var(--rm-radius);
   border: var(--rm-border-width) solid var(--rm-border);
   background: var(--rm-surface);
   cursor: pointer;
+}
+
+.rm-layer-row .rm-tool-btn {
+  width: 26px;
+  height: 26px;
 }
 
 .rm-layer-row[data-active='true'] {

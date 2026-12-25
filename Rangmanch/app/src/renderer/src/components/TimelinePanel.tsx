@@ -4,6 +4,7 @@ import {
   Diamond,
   Layers as LayersIcon,
   Mic,
+  Music,
   Pause,
   Play,
   Plus,
@@ -13,13 +14,15 @@ import {
   Trash2,
   Volume2
 } from 'lucide-react'
-import { useState, type JSX } from 'react'
-import type { Easing, Project } from '../../../shared/schema'
+import { useEffect, useRef, useState, type JSX, type PointerEvent as ReactPointerEvent } from 'react'
+import type { Easing, Layer, Project } from '../../../shared/schema'
+import { WebAudioMixer } from '../audio/WebAudioMixer'
 import { Button, Panel, ToolButton } from './ui'
 import './TimelinePanel.css'
 
 export interface TimelinePanelProps {
   project: Project
+  assetDataUrls?: Record<string, string>
   activeLayerId: string
   currentFrame: number
   isPlaying: boolean
@@ -30,13 +33,17 @@ export interface TimelinePanelProps {
   onToggleLoop: () => void
   onToggleOnionSkin: () => void
   onSelectLayer: (layerId: string) => void
+  onImportMedia?: () => void
   onRecordAudio?: () => void
   isRecordingAudio?: boolean
   onCommand: (command: unknown) => { ok: boolean; error?: string }
 }
 
+const FRAME_WIDTH_PX = 26 // 24px cell + 2px gap
+
 export function TimelinePanel({
   project,
+  assetDataUrls = {},
   activeLayerId,
   currentFrame,
   isPlaying,
@@ -47,6 +54,7 @@ export function TimelinePanel({
   onToggleLoop,
   onToggleOnionSkin,
   onSelectLayer,
+  onImportMedia,
   onRecordAudio,
   isRecordingAudio = false,
   onCommand
@@ -54,6 +62,19 @@ export function TimelinePanel({
   const [splitError, setSplitError] = useState<string | null>(null)
   const [selectedEasing, setSelectedEasing] = useState<Easing>('linear')
   const [cameraTrackSelected, setCameraTrackSelected] = useState(false)
+  const [waveforms, setWaveforms] = useState<Record<string, number[]>>({})
+  const mixerRef = useRef<WebAudioMixer | null>(null)
+
+  const [dragOp, setDragOp] = useState<{
+    layer: Layer
+    mode: 'move' | 'trim-left' | 'trim-right'
+    startX: number
+    origStartFrame: number
+    origDuration: number
+    origTrimIn: number
+    origTrimOut: number
+  } | null>(null)
+
   const totalFrames = Math.max(project.durationFrames, 1)
   const frameNumbers = Array.from({ length: totalFrames }, (_, i) => i + 1)
 
@@ -63,6 +84,119 @@ export function TimelinePanel({
   const currentCel = activeLayerCels.find(
     (c) => currentFrame >= c.startFrame && currentFrame < c.startFrame + c.holdFrames
   )
+
+  // Decode audio waveforms for any audio/video layers with data URLs
+  useEffect(() => {
+    const audioLayers = Object.values(project.layers).filter(
+      (l) => (l.type === 'audio' || l.type === 'video') && l.assetId && assetDataUrls[l.assetId]
+    )
+    if (audioLayers.length === 0) return
+
+    if (!mixerRef.current) {
+      mixerRef.current = new WebAudioMixer()
+    }
+    const mixer = mixerRef.current
+
+    for (const layer of audioLayers) {
+      const aid = layer.assetId!
+      if (waveforms[aid]) continue
+      const url = assetDataUrls[aid]!
+      void mixer.decodeAsset(aid, url).then((buf) => {
+        if (!buf) return
+        const peaks = mixer.extractWaveformPeaks(buf, 48)
+        setWaveforms((prev) => ({ ...prev, [aid]: peaks }))
+      })
+    }
+  }, [project.layers, assetDataUrls, waveforms])
+
+  // Handle dragging audio clips (move, trim-left, trim-right)
+  useEffect(() => {
+    if (!dragOp) return
+
+    const handleMove = (e: PointerEvent): void => {
+      const deltaFrames = Math.round((e.clientX - dragOp.startX) / FRAME_WIDTH_PX)
+      if (dragOp.mode === 'move') {
+        const nextStart = Math.max(1, dragOp.origStartFrame + deltaFrames)
+        if (nextStart !== dragOp.layer.startFrame) {
+          onCommand({
+            type: 'layer.update',
+            payload: { layerId: dragOp.layer.id, startFrame: nextStart }
+          })
+          if (nextStart + dragOp.origDuration - 1 > project.durationFrames) {
+            onCommand({
+              type: 'project.update',
+              payload: { durationFrames: nextStart + dragOp.origDuration - 1 }
+            })
+          }
+        }
+      } else if (dragOp.mode === 'trim-right') {
+        const nextDur = Math.max(1, dragOp.origDuration + deltaFrames)
+        const nextTrimOut = Math.max(
+          dragOp.origTrimIn + 0.05,
+          dragOp.origTrimIn + nextDur / project.fps
+        )
+        onCommand({
+          type: 'layer.update',
+          payload: { layerId: dragOp.layer.id, duration: nextDur }
+        })
+        onCommand({
+          type: 'audio.trim',
+          payload: {
+            layerId: dragOp.layer.id,
+            trimIn: dragOp.origTrimIn,
+            trimOut: nextTrimOut
+          }
+        })
+      } else if (dragOp.mode === 'trim-left') {
+        const clampedDelta = Math.min(dragOp.origDuration - 1, deltaFrames)
+        const nextStart = Math.max(1, dragOp.origStartFrame + clampedDelta)
+        const actualDelta = nextStart - dragOp.origStartFrame
+        const nextDur = Math.max(1, dragOp.origDuration - actualDelta)
+        const nextTrimIn = Math.max(0, dragOp.origTrimIn + actualDelta / project.fps)
+        onCommand({
+          type: 'layer.update',
+          payload: { layerId: dragOp.layer.id, startFrame: nextStart, duration: nextDur }
+        })
+        onCommand({
+          type: 'audio.trim',
+          payload: {
+            layerId: dragOp.layer.id,
+            trimIn: nextTrimIn,
+            trimOut: Math.max(nextTrimIn + 0.05, dragOp.origTrimOut)
+          }
+        })
+      }
+    }
+
+    const handleUp = (): void => {
+      setDragOp(null)
+    }
+
+    window.addEventListener('pointermove', handleMove)
+    window.addEventListener('pointerup', handleUp)
+    return () => {
+      window.removeEventListener('pointermove', handleMove)
+      window.removeEventListener('pointerup', handleUp)
+    }
+  }, [dragOp, onCommand, project.durationFrames, project.fps])
+
+  const startClipDrag = (
+    e: ReactPointerEvent,
+    layer: Layer,
+    mode: 'move' | 'trim-left' | 'trim-right'
+  ): void => {
+    e.stopPropagation()
+    onSelectLayer(layer.id)
+    setDragOp({
+      layer,
+      mode,
+      startX: e.clientX,
+      origStartFrame: layer.startFrame,
+      origDuration: layer.duration,
+      origTrimIn: layer.mediaSettings?.trimIn ?? 0,
+      origTrimOut: layer.mediaSettings?.trimOut ?? layer.duration / project.fps
+    })
+  }
 
   const handleAddFrame = (): void => {
     const nextStart = totalFrames + 1
@@ -204,6 +338,17 @@ export function TimelinePanel({
             <option value="easeInOut">easeInOut</option>
             <option value="hold">hold</option>
           </select>
+          {onImportMedia ? (
+            <Button
+              variant="secondary"
+              data-testid="add-music-btn"
+              onClick={onImportMedia}
+              title="Add music or audio file (MP3, WAV, M4A)"
+            >
+              <Music size={16} />
+              Add music
+            </Button>
+          ) : null}
           {onRecordAudio ? (
             <ToolButton
               label={isRecordingAudio ? 'Stop recording' : 'Record audio'}
@@ -274,12 +419,104 @@ export function TimelinePanel({
               / {totalFrames} · {secondsText}s · {project.fps} fps
             </span>
           </div>
+
+          {isAudioLayer && activeLayer ? (
+            <div className="rm-timeline-group">
+              <label className="rm-slider-label" htmlFor="rm-audio-start-input">
+                Start frame
+              </label>
+              <input
+                id="rm-audio-start-input"
+                type="number"
+                className="rm-slider-num"
+                min={1}
+                value={activeLayer.startFrame}
+                data-testid="audio-start-input"
+                onChange={(e) => {
+                  const val = Math.max(1, Math.round(Number(e.target.value) || 1))
+                  onCommand({
+                    type: 'layer.update',
+                    payload: { layerId: activeLayer.id, startFrame: val }
+                  })
+                }}
+              />
+            </div>
+          ) : null}
         </div>
 
         <div className="rm-timeline-tracks">
           {[...project.layerOrder].reverse().map((lid) => {
             const layer = project.layers[lid]
             if (!layer) return null
+
+            if (layer.type === 'audio' || layer.type === 'video') {
+              const peaks = (layer.assetId && waveforms[layer.assetId]) || [
+                0.3, 0.7, 0.5, 0.9, 0.4, 0.8, 0.6, 0.3, 0.75, 0.55, 0.85, 0.45
+              ]
+              const offsetPx = (layer.startFrame - 1) * FRAME_WIDTH_PX
+              const widthPx = Math.max(24, layer.duration * FRAME_WIDTH_PX - 2)
+
+              return (
+                <div key={lid} className="rm-track-row" data-testid={`audio-track-${layer.name}`}>
+                  <span
+                    className="rm-track-label"
+                    style={{
+                      fontWeight: !cameraTrackSelected && lid === activeLayerId ? 600 : 400,
+                      cursor: 'pointer'
+                    }}
+                    onClick={() => {
+                      setCameraTrackSelected(false)
+                      onSelectLayer(lid)
+                    }}
+                  >
+                    <Music size={12} style={{ marginRight: 4 }} />
+                    {layer.name}
+                  </span>
+                  <div className="rm-track-frames" style={{ position: 'relative' }}>
+                    <div
+                      className="rm-audio-clip-wrap"
+                      data-testid={`audio-clip-${layer.name}`}
+                      title="Drag to move across frames; drag edges to trim"
+                      style={{ marginLeft: `${offsetPx}px`, width: `${widthPx}px` }}
+                      onPointerDown={(e) => startClipDrag(e, layer, 'move')}
+                    >
+                      <div
+                        className="rm-audio-trim-handle"
+                        title="Trim start"
+                        onPointerDown={(e) => startClipDrag(e, layer, 'trim-left')}
+                      />
+                      <svg
+                        className="rm-audio-waveform"
+                        viewBox={`0 0 ${peaks.length * 4} 24`}
+                        preserveAspectRatio="none"
+                        aria-label={`${layer.name} waveform`}
+                      >
+                        {peaks.map((pk, idx) => {
+                          const h = Math.max(2, pk * 20)
+                          return (
+                            <rect
+                              key={idx}
+                              x={idx * 4 + 1}
+                              y={(24 - h) / 2}
+                              width={2}
+                              height={h}
+                              fill="currentColor"
+                              rx={1}
+                            />
+                          )
+                        })}
+                      </svg>
+                      <div
+                        className="rm-audio-trim-handle"
+                        title="Trim end"
+                        onPointerDown={(e) => startClipDrag(e, layer, 'trim-right')}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )
+            }
+
             const cels = Object.values(project.cels).filter((c) => c.layerId === lid)
             return (
               <div key={lid} className="rm-track-row">

@@ -864,6 +864,7 @@ export function StudioShell({
         <section className="rm-timeline-dock" data-testid="studio-timeline">
           <TimelinePanel
             project={project}
+            assetDataUrls={assetDataUrls}
             activeLayerId={activeLayerId}
             currentFrame={currentFrame}
             isPlaying={isPlaying}
@@ -874,6 +875,7 @@ export function StudioShell({
             onToggleLoop={onToggleLoop}
             onToggleOnionSkin={onToggleOnionSkin}
             onSelectLayer={onSelectLayer}
+            onImportMedia={onImportMedia}
             onRecordAudio={onRecordAudio}
             isRecordingAudio={isRecordingAudio}
             onCommand={onCommand}
