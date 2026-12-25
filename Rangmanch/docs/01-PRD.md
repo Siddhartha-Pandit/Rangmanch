@@ -141,15 +141,15 @@ These wait for v2 or later:
  
 ### Feature 15: Selection and node tools
  
-- **What it does:** edits drawings as paths, in the way Illustrator does.
-- **What the user does:** uses the arrow (V) to select, move, scale, rotate, flip, group and reorder objects. Uses the node tool (A) to drag nodes, curve handles or the segment between two nodes. Selects two neighboring nodes to add one between them; deletes nodes or segments; breaks and joins paths; switches nodes between corner and smooth.
+- **What it does:** edits drawings as paths, in the way Inkscape and Illustrator do.
+- **What the user does:** uses the arrow (V) to select, move, scale, rotate, flip, delete, group and reorder objects. Uses the node tool (A) to drag nodes, curve handles or segments; drag one end node onto another to merge them into one (joining two lines adopts the target line's style); select a node and press Delete (removes the node while keeping the curve shape as closely as possible), click Break (cuts the path at that node without removing anything), or switch corner/smooth; click a segment and press Delete (removes only that segment, opening a closed shape and removing its fill).
 - **What happens next:** the path redraws with the same brush style, thickness and color.
-- **Edge cases:** a path keeps at least two nodes, otherwise it is removed. Every change can be undone. Lasso and freehand selection keep their current behaviour.
+- **Edge cases:** a path keeps at least two nodes, otherwise it is removed. Every change can be undone with Ctrl+Z / Cmd+Z. Lasso and freehand selection keep their current behaviour.
  
 ### Feature 16: Pen, path brush and shapes
  
 - **What it does:** creates editable paths.
-- **What the user does:** with the pen (P), clicks for corners or drags for curves, clicks the first node to close, or presses Enter to leave it open. With the brush (B), draws freehand like Inkscape's pencil and sets smoothing. Draws rectangles, ellipses and polygons.
+- **What the user does:** with the pen (P), clicks for corners or drags for curves while a live preview line follows the mouse. Nodes snap within ~8 screen pixels and light up. Clicking the first node closes the shape with one node there; Backspace removes the last node; Enter or right-click finishes; Esc cancels. Starting on an end node continues the line, starting on a middle node branches, and starting on a line segment inserts a node there. With the brush (B), draws freehand like Inkscape's pencil and sets smoothing. Draws rectangles, ellipses and polygons.
 - **What happens next:** each result has nodes and handles. The right panel applies any brush style, thickness, opacity, color, fill, tapered ends and width at chosen points, and the style follows the path.
 - **Edge cases:** more smoothing means fewer nodes. Pressure is kept as a width profile. Smudge and water blending stay freehand effects without node editing. Heavy textures may preview simply while dragging.
  

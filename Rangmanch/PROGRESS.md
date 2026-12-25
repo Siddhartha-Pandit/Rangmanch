@@ -63,5 +63,6 @@ None.
  
 ## Decisions log
 - 2026-12-25: user asked for Illustrator-style vector tools and text in v1. Added PRD features 15–18 and steps 23–30.
+- 2026-12-25: added Inkscape-style Pen preview line, 8px node snapping & merging (same-line close / two-line style adoption), start-from-any-node branching/continuing, and Node/Segment/Arrow delete & break rules (`tests/unit/pen-node-rules.test.ts`).
 - 2026-12-25: added live paint bucket and pathfinder to step 28.
  

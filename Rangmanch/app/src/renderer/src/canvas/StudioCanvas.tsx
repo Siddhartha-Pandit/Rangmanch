@@ -4,11 +4,14 @@ import {
   createEllipsePath,
   createPolygonPath,
   createRectPath,
+  findNearestNodeSnap,
+  findNearestSegmentHit,
   flattenSubpath,
   getPathBounds,
   hitTestPath,
   pathToSvgD,
-  subpathToSvgD
+  subpathToSvgD,
+  type NodeSnapHit
 } from '../../../shared/paths'
 import { computeWorldBones, deformPathData, deformStrokePoints } from '../../../shared/rigging'
 import { extractPlanarRegions, pointInPolygon, type PlanarRegion } from '../../../shared/vectorOps'
@@ -48,10 +51,12 @@ export interface StudioCanvasProps {
   selectedBoneId?: string | null
   selectedPathId?: string | null
   selectedNodeId?: string | null
+  selectedSegment?: { actionId: string; subpathIndex: number; segmentIndex: number } | null
   selectedTextId?: string | null
   onSelectBone?: (boneId: string) => void
   onSelectPath?: (pathId: string | null) => void
   onSelectNode?: (nodeId: string | null) => void
+  onSelectSegment?: (seg: { actionId: string; subpathIndex: number; segmentIndex: number } | null) => void
   onSelectText?: (textId: string | null) => void
   onCommand?: (command: unknown) => { ok: boolean; error?: string }
   onChangeSelectionShape: (shape: SelectionShape | null) => void
@@ -113,10 +118,12 @@ export function StudioCanvas({
   selectedBoneId = null,
   selectedPathId = null,
   selectedNodeId = null,
+  selectedSegment = null,
   selectedTextId = null,
   onSelectBone,
   onSelectPath,
   onSelectNode,
+  onSelectSegment,
   onSelectText,
   onCommand,
   onChangeSelectionShape,
@@ -141,6 +148,10 @@ export function StudioCanvas({
   >(null)
   const penNodesRef = useRef<PathNode[]>([])
   const penDragNodeIdxRef = useRef<number | null>(null)
+  const penContinuingRef = useRef<{ actionId: string; subpathIndex: number } | null>(null)
+  const nodeMergeTargetRef = useRef<NodeSnapHit | null>(null)
+  const [penCursorPos, setPenCursorPos] = useState<{ x: number; y: number } | null>(null)
+  const [snapHighlightPos, setSnapHighlightPos] = useState<{ x: number; y: number } | null>(null)
   const shapeDragRef = useRef<{
     kind: 'rectangle' | 'ellipse' | 'polygon'
     startX: number
@@ -300,6 +311,96 @@ export function StudioCanvas({
     }
     return items
   }, [project, currentFrame])
+
+  const getSnapThreshold = useCallback((): number => {
+    const rect = canvasRef.current?.getBoundingClientRect()
+    const scale = rect && rect.width > 0 ? project.width / rect.width : 1
+    return Math.max(4, 8 * scale)
+  }, [project.width])
+
+  const commitPenDraft = useCallback(
+    (closed: boolean): void => {
+      const nodes = penNodesRef.current
+      if (!activeCelId || nodes.length < 2) {
+        penNodesRef.current = []
+        penDragNodeIdxRef.current = null
+        penContinuingRef.current = null
+        setPenCursorPos(null)
+        setSnapHighlightPos(null)
+        setLiveVersion((v) => v + 1)
+        return
+      }
+      const cont = penContinuingRef.current
+      if (cont) {
+        const existing = project.paths[cont.actionId]
+        if (existing) {
+          const nextSubpaths = [...existing.subpaths]
+          nextSubpaths[cont.subpathIndex] = { closed, nodes: [...nodes] }
+          onCommand?.({
+            type: 'path.update',
+            payload: { actionId: cont.actionId, path: { ...existing, subpaths: nextSubpaths } }
+          })
+        }
+      } else {
+        onCommand?.({
+          type: 'path.add',
+          payload: {
+            celId: activeCelId,
+            path: {
+              subpaths: [{ closed, nodes: [...nodes] }],
+              stroke: {
+                brushId: activeBrushId,
+                color: brushColor,
+                size: toolSize,
+                opacity: toolOpacity / 100,
+                seed: 0,
+                ends: 'round'
+              },
+              fill: null,
+              widthProfile: []
+            }
+          }
+        })
+      }
+      penNodesRef.current = []
+      penDragNodeIdxRef.current = null
+      penContinuingRef.current = null
+      setPenCursorPos(null)
+      setSnapHighlightPos(null)
+      setLiveVersion((v) => v + 1)
+    },
+    [activeCelId, activeBrushId, brushColor, onCommand, project.paths, toolOpacity, toolSize]
+  )
+
+  useEffect(() => {
+    if (activeTool !== 'pen') {
+      setPenCursorPos(null)
+      setSnapHighlightPos(null)
+      return
+    }
+    const onKeyDown = (e: globalThis.KeyboardEvent): void => {
+      const target = e.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return
+      if (e.key === 'Backspace' && penNodesRef.current.length > 0) {
+        e.preventDefault()
+        penNodesRef.current = penNodesRef.current.slice(0, -1)
+        penDragNodeIdxRef.current = null
+        setLiveVersion((v) => v + 1)
+      } else if (e.key === 'Enter' && penNodesRef.current.length >= 2) {
+        e.preventDefault()
+        commitPenDraft(false)
+      } else if (e.key === 'Escape' && penNodesRef.current.length > 0) {
+        e.preventDefault()
+        penNodesRef.current = []
+        penDragNodeIdxRef.current = null
+        penContinuingRef.current = null
+        setSnapHighlightPos(null)
+        setLiveVersion((v) => v + 1)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [activeTool, commitPenDraft])
 
   const selectedPathItem = useMemo(
     () => visiblePaths.find((item) => item.actionId === selectedPathId) ?? null,
@@ -527,6 +628,7 @@ export function StudioCanvas({
             }
             if (Math.hypot(node.x - pt.x, node.y - pt.y) <= hitThreshold) {
               onSelectNode?.(node.id)
+              onSelectSegment?.(null)
               e.currentTarget.setPointerCapture(e.pointerId)
               pathDragRef.current = {
                 kind: 'move-node',
@@ -542,15 +644,33 @@ export function StudioCanvas({
           }
         }
       }
+      const segHit = findNearestSegmentHit(
+        visiblePaths.map((v) => ({ actionId: v.actionId, path: v.path })),
+        pt.x,
+        pt.y,
+        getSnapThreshold()
+      )
+      if (segHit) {
+        onSelectPath?.(segHit.actionId)
+        onSelectNode?.(null)
+        onSelectSegment?.({
+          actionId: segHit.actionId,
+          subpathIndex: segHit.subpathIndex,
+          segmentIndex: segHit.segmentIndex
+        })
+        return
+      }
       for (let i = visiblePaths.length - 1; i >= 0; i--) {
         const item = visiblePaths[i]!
         if (hitTestPath(item.path, pt.x, pt.y, 12)) {
           onSelectPath?.(item.actionId)
           onSelectNode?.(null)
+          onSelectSegment?.(null)
           return
         }
       }
       onSelectNode?.(null)
+      onSelectSegment?.(null)
       return
     }
 
@@ -613,42 +733,115 @@ export function StudioCanvas({
     }
 
     if (activeTool === 'pen' && activeCelId) {
+      if (e.button === 2) {
+        if (penNodesRef.current.length >= 2) commitPenDraft(false)
+        return
+      }
       const activeLayer = project.layers[activeLayerId]
       if (!activeLayer || activeLayer.locked || !activeLayer.visible) {
         onDrawBlocked?.('Unlock or show this layer to draw')
         return
       }
       const pt = toCanvasPoint(e)
+      const snapThresh = getSnapThreshold()
       const nodes = penNodesRef.current
-      if (nodes.length >= 2 && Math.hypot(nodes[0]!.x - pt.x, nodes[0]!.y - pt.y) <= Math.max(10, project.width / 120)) {
-        onCommand?.({
-          type: 'path.add',
-          payload: {
-            celId: activeCelId,
-            path: {
-              subpaths: [{ closed: true, nodes: [...nodes] }],
-              stroke: {
-                brushId: activeBrushId,
-                color: brushColor,
-                size: toolSize,
-                opacity: toolOpacity / 100,
-                seed: 0,
-                ends: 'round'
-              },
-              fill: null,
-              widthProfile: []
-            }
-          }
-        })
-        penNodesRef.current = []
-        penDragNodeIdxRef.current = null
+
+      // 1. Click first node of current draft -> close shape with one node
+      if (nodes.length >= 2 && Math.hypot(nodes[0]!.x - pt.x, nodes[0]!.y - pt.y) <= snapThresh) {
+        commitPenDraft(true)
+        return
+      }
+
+      // 2. Snap to any existing node
+      const nodeSnap = findNearestNodeSnap(
+        visiblePaths.map((v) => ({ actionId: v.actionId, path: v.path })),
+        pt.x,
+        pt.y,
+        snapThresh
+      )
+
+      if (nodes.length === 0 && nodeSnap) {
+        if (nodeSnap.isEndpoint) {
+          // End node: continue the same line
+          const sp = project.paths[nodeSnap.actionId]!.subpaths[nodeSnap.subpathIndex]!
+          const ordered =
+            nodeSnap.nodeIndex === sp.nodes.length - 1
+              ? [...sp.nodes]
+              : [...sp.nodes]
+                  .reverse()
+                  .map((n) => ({ ...n, inX: n.outX, inY: n.outY, outX: n.inX, outY: n.inY }))
+          penNodesRef.current = ordered
+          penContinuingRef.current = { actionId: nodeSnap.actionId, subpathIndex: nodeSnap.subpathIndex }
+          penDragNodeIdxRef.current = ordered.length - 1
+          e.currentTarget.setPointerCapture(e.pointerId)
+          setIsDrawing(true)
+          setLiveVersion((v) => v + 1)
+          return
+        }
+        // Middle node: start a new branch sharing that point
+        const branchNode: PathNode = {
+          id: globalThis.crypto.randomUUID(),
+          x: nodeSnap.node.x,
+          y: nodeSnap.node.y,
+          inX: 0,
+          inY: 0,
+          outX: 0,
+          outY: 0,
+          kind: 'corner'
+        }
+        penNodesRef.current = [branchNode]
+        penDragNodeIdxRef.current = 0
+        e.currentTarget.setPointerCapture(e.pointerId)
+        setIsDrawing(true)
         setLiveVersion((v) => v + 1)
         return
       }
+
+      // 3. Starting on a segment of an existing line -> insert node there and start from it
+      if (nodes.length === 0 && !nodeSnap) {
+        const segHit = findNearestSegmentHit(
+          visiblePaths.map((v) => ({ actionId: v.actionId, path: v.path })),
+          pt.x,
+          pt.y,
+          snapThresh
+        )
+        if (segHit) {
+          const insertedId = globalThis.crypto.randomUUID()
+          onCommand?.({
+            type: 'path.nodeInsert',
+            payload: {
+              actionId: segHit.actionId,
+              subpathIndex: segHit.subpathIndex,
+              segmentIndex: segHit.segmentIndex,
+              t: segHit.t,
+              newNodeId: insertedId
+            }
+          })
+          const branchNode: PathNode = {
+            id: globalThis.crypto.randomUUID(),
+            x: segHit.x,
+            y: segHit.y,
+            inX: 0,
+            inY: 0,
+            outX: 0,
+            outY: 0,
+            kind: 'corner'
+          }
+          penNodesRef.current = [branchNode]
+          penDragNodeIdxRef.current = 0
+          e.currentTarget.setPointerCapture(e.pointerId)
+          setIsDrawing(true)
+          setLiveVersion((v) => v + 1)
+          return
+        }
+      }
+
+      const targetX = nodeSnap ? nodeSnap.node.x : pt.x
+      const targetY = nodeSnap ? nodeSnap.node.y : pt.y
       const newNode: PathNode = {
         id: globalThis.crypto.randomUUID(),
-        x: pt.x,
-        y: pt.y,
+        x: targetX,
+        y: targetY,
         inX: 0,
         inY: 0,
         outX: 0,
@@ -725,6 +918,29 @@ export function StudioCanvas({
       setCursorCanvasPos(null)
     }
 
+    if (activeTool === 'pen' && !isDrawing) {
+      const thresh = getSnapThreshold()
+      const draftFirst = penNodesRef.current.length >= 2 ? penNodesRef.current[0]! : null
+      if (draftFirst && Math.hypot(draftFirst.x - pt.x, draftFirst.y - pt.y) <= thresh) {
+        setPenCursorPos({ x: draftFirst.x, y: draftFirst.y })
+        setSnapHighlightPos({ x: draftFirst.x, y: draftFirst.y })
+      } else {
+        const snap = findNearestNodeSnap(
+          visiblePaths.map((v) => ({ actionId: v.actionId, path: v.path })),
+          pt.x,
+          pt.y,
+          thresh
+        )
+        if (snap) {
+          setPenCursorPos({ x: snap.node.x, y: snap.node.y })
+          setSnapHighlightPos({ x: snap.node.x, y: snap.node.y })
+        } else {
+          setPenCursorPos({ x: pt.x, y: pt.y })
+          setSnapHighlightPos(null)
+        }
+      }
+    }
+
     if (activeTool === 'shapeBuilder' && !isDrawing) {
       const idx = planarRegions.findIndex((r) => pointInPolygon(pt, r.polygon))
       if (idx !== hoverRegionIdx) setHoverRegionIdx(idx === -1 ? null : idx)
@@ -756,6 +972,27 @@ export function StudioCanvas({
                 type: 'path.nodeMove',
                 payload: { actionId: drag.pathId, nodeId: drag.nodeId, x: targetNode.x + dx, y: targetNode.y + dy }
               })
+              // Check if dragging an endpoint onto another endpoint to merge
+              const draggedPath = project.paths[drag.pathId]
+              const isDraggedEnd = draggedPath?.subpaths.some(
+                (sp) => !sp.closed && (sp.nodes[0]?.id === drag.nodeId || sp.nodes[sp.nodes.length - 1]?.id === drag.nodeId)
+              )
+              if (isDraggedEnd) {
+                const snap = findNearestNodeSnap(
+                  visiblePaths.map((v) => ({ actionId: v.actionId, path: v.path })),
+                  pt.x,
+                  pt.y,
+                  getSnapThreshold(),
+                  drag.nodeId
+                )
+                if (snap && snap.isEndpoint) {
+                  nodeMergeTargetRef.current = snap
+                  setSnapHighlightPos({ x: snap.node.x, y: snap.node.y })
+                } else {
+                  nodeMergeTargetRef.current = null
+                  setSnapHighlightPos(null)
+                }
+              }
             } else if (drag.part === 'in') {
               onCommand?.({
                 type: 'path.nodeMove',
@@ -852,6 +1089,24 @@ export function StudioCanvas({
       return
     }
     if (pathDragRef.current) {
+      const drag = pathDragRef.current
+      if (drag.kind === 'move-node' && drag.part === 'anchor' && nodeMergeTargetRef.current && activeCelId) {
+        const targ = nodeMergeTargetRef.current
+        onCommand?.({
+          type: 'path.mergeEndNodes',
+          payload: {
+            celId: activeCelId,
+            draggedActionId: drag.pathId,
+            draggedNodeId: drag.nodeId,
+            targetActionId: targ.actionId,
+            targetNodeId: targ.node.id
+          }
+        })
+        onSelectPath?.(targ.actionId)
+        onSelectNode?.(targ.node.id)
+      }
+      nodeMergeTargetRef.current = null
+      setSnapHighlightPos(null)
       pathDragRef.current = null
       setIsDrawing(false)
       return
@@ -1018,33 +1273,21 @@ export function StudioCanvas({
         onPointerMove={handlePointerMove}
         onPointerUp={finishStroke}
         onPointerCancel={finishStroke}
-        onDoubleClick={() => {
-          if (activeTool === 'pen' && activeCelId && penNodesRef.current.length >= 2) {
-            onCommand?.({
-              type: 'path.add',
-              payload: {
-                celId: activeCelId,
-                path: {
-                  subpaths: [{ closed: false, nodes: [...penNodesRef.current] }],
-                  stroke: {
-                    brushId: activeBrushId,
-                    color: brushColor,
-                    size: toolSize,
-                    opacity: toolOpacity / 100,
-                    seed: 0,
-                    ends: 'round'
-                  },
-                  fill: null,
-                  widthProfile: []
-                }
-              }
-            })
-            penNodesRef.current = []
-            penDragNodeIdxRef.current = null
-            setLiveVersion((v) => v + 1)
+        onContextMenu={(e) => {
+          if (activeTool === 'pen' && penNodesRef.current.length >= 2) {
+            e.preventDefault()
+            commitPenDraft(false)
           }
         }}
-        onPointerLeave={() => setCursorCanvasPos(null)}
+        onDoubleClick={() => {
+          if (activeTool === 'pen' && activeCelId && penNodesRef.current.length >= 2) {
+            commitPenDraft(false)
+          }
+        }}
+        onPointerLeave={() => {
+          setCursorCanvasPos(null)
+          setPenCursorPos(null)
+        }}
       />
 
       {activeTool === 'pen' && penNodesRef.current.length > 0 ? (
@@ -1068,6 +1311,18 @@ export function StudioCanvas({
               strokeOpacity={toolOpacity / 100}
             />
           ) : null}
+          {penCursorPos ? (
+            <line
+              data-testid="pen-preview-line"
+              x1={penNodesRef.current[penNodesRef.current.length - 1]!.x}
+              y1={penNodesRef.current[penNodesRef.current.length - 1]!.y}
+              x2={penCursorPos.x}
+              y2={penCursorPos.y}
+              stroke="#1F4E9A"
+              strokeWidth={Math.max(1.5, project.width / 700)}
+              strokeDasharray="6 4"
+            />
+          ) : null}
           {penNodesRef.current.map((n, idx) => (
             <circle
               key={n.id}
@@ -1079,6 +1334,29 @@ export function StudioCanvas({
               strokeWidth={1.5}
             />
           ))}
+        </svg>
+      ) : null}
+
+      {snapHighlightPos ? (
+        <svg
+          viewBox={`0 0 ${project.width} ${project.height}`}
+          data-testid="node-snap-ring"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none'
+          }}
+        >
+          <circle
+            cx={snapHighlightPos.x}
+            cy={snapHighlightPos.y}
+            r={Math.max(7, project.width / 150)}
+            fill="rgba(31, 78, 154, 0.25)"
+            stroke="#1F4E9A"
+            strokeWidth={2}
+          />
         </svg>
       ) : null}
 

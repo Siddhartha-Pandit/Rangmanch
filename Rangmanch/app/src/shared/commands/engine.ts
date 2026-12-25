@@ -15,6 +15,8 @@ import {
   createEllipsePath,
   createPolygonPath,
   createRectPath,
+  deleteNodeKeepShape,
+  deleteSegmentInSubpath,
   fitPathFromPoints,
   insertNodeInSubpath,
   setNodeKind,
@@ -1840,11 +1842,8 @@ export class CommandProcessor {
         const path = current.paths[command.payload.actionId]
         if (!cel || !path) return { ok: false, error: 'Path or cel not found' }
         const nextSubpaths = path.subpaths
-          .map((sp) => ({
-            ...sp,
-            nodes: sp.nodes.filter((n) => n.id !== command.payload.nodeId)
-          }))
-          .filter((sp) => sp.nodes.length >= 2)
+          .map((sp) => deleteNodeKeepShape(sp, command.payload.nodeId))
+          .filter((sp): sp is NonNullable<typeof sp> => sp !== null && sp.nodes.length >= 2)
 
         // PRD: a path keeps at least two nodes, otherwise it is removed
         if (nextSubpaths.length === 0) {
@@ -2330,6 +2329,186 @@ export class CommandProcessor {
             },
             texts: nextTexts,
             paths: { ...current.paths, [command.payload.actionId]: pathData },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.segmentDelete': {
+        const cel = current.cels[command.payload.celId]
+        const path = current.paths[command.payload.actionId]
+        if (!cel || !path) return { ok: false, error: 'Path or cel not found' }
+        const sp = path.subpaths[command.payload.subpathIndex]
+        if (!sp) return { ok: false, error: 'Subpath not found' }
+        const { subpaths: splitSps, openedClosedShape } = deleteSegmentInSubpath(
+          sp,
+          command.payload.segmentIndex
+        )
+        const nextSubpaths = [
+          ...path.subpaths.slice(0, command.payload.subpathIndex),
+          ...splitSps,
+          ...path.subpaths.slice(command.payload.subpathIndex + 1)
+        ].filter((s) => s.nodes.length >= 2)
+
+        if (nextSubpaths.length === 0) {
+          const nextActions = { ...current.actions }
+          delete nextActions[command.payload.actionId]
+          const nextPaths = { ...current.paths }
+          delete nextPaths[command.payload.actionId]
+          return {
+            ok: true,
+            project: {
+              ...current,
+              cels: {
+                ...current.cels,
+                [cel.id]: {
+                  ...cel,
+                  actionIds: cel.actionIds.filter((id) => id !== command.payload.actionId)
+                }
+              },
+              actions: nextActions,
+              paths: nextPaths,
+              updatedAt: now
+            }
+          }
+        }
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            paths: {
+              ...current.paths,
+              [command.payload.actionId]: {
+                ...path,
+                subpaths: nextSubpaths,
+                fill: openedClosedShape ? null : path.fill
+              }
+            },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.mergeEndNodes': {
+        const cel = current.cels[command.payload.celId]
+        const draggedPath = current.paths[command.payload.draggedActionId]
+        const targetPath = current.paths[command.payload.targetActionId]
+        if (!cel || !draggedPath || !targetPath) {
+          return { ok: false, error: 'Cel or paths not found' }
+        }
+
+        const flipNode = (n: typeof draggedPath.subpaths[0]['nodes'][0]) => ({
+          ...n,
+          inX: n.outX,
+          inY: n.outY,
+          outX: n.inX,
+          outY: n.inY
+        })
+
+        if (command.payload.draggedActionId === command.payload.targetActionId) {
+          const nextSubpaths = draggedPath.subpaths.map((sp) => {
+            if (sp.closed || sp.nodes.length < 2) return sp
+            const first = sp.nodes[0]!
+            const last = sp.nodes[sp.nodes.length - 1]!
+            const matchesEnds =
+              (first.id === command.payload.draggedNodeId && last.id === command.payload.targetNodeId) ||
+              (last.id === command.payload.draggedNodeId && first.id === command.payload.targetNodeId)
+            if (!matchesEnds) return sp
+            const targetIsFirst = first.id === command.payload.targetNodeId
+            const keep = targetIsFirst ? first : last
+            const drop = targetIsFirst ? last : first
+            const mergedNode = {
+              ...keep,
+              inX: targetIsFirst ? drop.inX : keep.inX,
+              inY: targetIsFirst ? drop.inY : keep.inY,
+              outX: targetIsFirst ? keep.outX : drop.outX,
+              outY: targetIsFirst ? keep.outY : drop.outY
+            }
+            const middle = sp.nodes.slice(1, -1)
+            return {
+              closed: true,
+              nodes: targetIsFirst ? [mergedNode, ...middle] : [...middle, mergedNode]
+            }
+          })
+          return {
+            ok: true,
+            project: {
+              ...current,
+              paths: {
+                ...current.paths,
+                [command.payload.draggedActionId]: { ...draggedPath, subpaths: nextSubpaths }
+              },
+              updatedAt: now
+            }
+          }
+        }
+
+        // Different paths: dragged line takes targetPath's style, and merges at the end node
+        const spDragIdx = draggedPath.subpaths.findIndex((sp) =>
+          !sp.closed && (sp.nodes[0]?.id === command.payload.draggedNodeId || sp.nodes[sp.nodes.length - 1]?.id === command.payload.draggedNodeId)
+        )
+        const spTargIdx = targetPath.subpaths.findIndex((sp) =>
+          !sp.closed && (sp.nodes[0]?.id === command.payload.targetNodeId || sp.nodes[sp.nodes.length - 1]?.id === command.payload.targetNodeId)
+        )
+        if (spDragIdx === -1 || spTargIdx === -1) {
+          return { ok: false, error: 'End nodes not found on open subpaths' }
+        }
+        const spDrag = draggedPath.subpaths[spDragIdx]!
+        const spTarg = targetPath.subpaths[spTargIdx]!
+        // Orient target so targetNode is at the end, and dragged so draggedNode is at the start
+        const targOrdered =
+          spTarg.nodes[spTarg.nodes.length - 1]!.id === command.payload.targetNodeId
+            ? [...spTarg.nodes]
+            : [...spTarg.nodes].reverse().map(flipNode)
+        const dragOrdered =
+          spDrag.nodes[0]!.id === command.payload.draggedNodeId
+            ? [...spDrag.nodes]
+            : [...spDrag.nodes].reverse().map(flipNode)
+
+        const targEnd = targOrdered[targOrdered.length - 1]!
+        const dragStart = dragOrdered[0]!
+        const seamNode = {
+          ...targEnd,
+          outX: dragStart.outX,
+          outY: dragStart.outY
+        }
+        const mergedSubpath = {
+          closed: false,
+          nodes: [...targOrdered.slice(0, -1), seamNode, ...dragOrdered.slice(1)]
+        }
+
+        const nextTargetSubpaths = [
+          ...targetPath.subpaths.slice(0, spTargIdx),
+          mergedSubpath,
+          ...targetPath.subpaths.slice(spTargIdx + 1),
+          ...draggedPath.subpaths.filter((_, idx) => idx !== spDragIdx)
+        ]
+
+        const nextActions = { ...current.actions }
+        delete nextActions[command.payload.draggedActionId]
+        const nextPaths = {
+          ...current.paths,
+          [command.payload.targetActionId]: {
+            ...targetPath,
+            subpaths: nextTargetSubpaths
+          }
+        }
+        delete nextPaths[command.payload.draggedActionId]
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: {
+              ...current.cels,
+              [cel.id]: {
+                ...cel,
+                actionIds: cel.actionIds.filter((id) => id !== command.payload.draggedActionId)
+              }
+            },
+            actions: nextActions,
+            paths: nextPaths,
             updatedAt: now
           }
         }

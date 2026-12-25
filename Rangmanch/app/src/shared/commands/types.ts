@@ -630,6 +630,29 @@ export const textToPathsCommandSchema = z.object({
   })
 })
 
+export const pathSegmentDeleteCommandSchema = z.object({
+  type: z.literal('path.segmentDelete'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    actionId: uuidSchema,
+    subpathIndex: z.number().int().min(0).default(0),
+    segmentIndex: z.number().int().min(0)
+  })
+})
+
+export const pathMergeEndNodesCommandSchema = z.object({
+  type: z.literal('path.mergeEndNodes'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    draggedActionId: uuidSchema,
+    draggedNodeId: uuidSchema,
+    targetActionId: uuidSchema,
+    targetNodeId: uuidSchema
+  })
+})
+
 export const commandSchema = z.discriminatedUnion('type', [
   addLayerCommandSchema,
   deleteLayerCommandSchema,
@@ -684,7 +707,9 @@ export const commandSchema = z.discriminatedUnion('type', [
   regionFillAddCommandSchema,
   regionFillDeleteCommandSchema,
   shapeBuilderApplyCommandSchema,
-  textToPathsCommandSchema
+  textToPathsCommandSchema,
+  pathSegmentDeleteCommandSchema,
+  pathMergeEndNodesCommandSchema
 ])
 
 export type AppCommand = z.infer<typeof commandSchema>

@@ -263,6 +263,160 @@ export function breakSubpathAtNode(subpath: Subpath, nodeId: string): Subpath[] 
   return out
 }
 
+export function deleteNodeKeepShape(subpath: Subpath, nodeId: string): Subpath | null {
+  const nodes = [...subpath.nodes]
+  const idx = nodes.findIndex((n) => n.id === nodeId)
+  if (idx === -1) return subpath
+  if (nodes.length <= 2) return null
+
+  const b = nodes[idx]!
+  const hasPrev = subpath.closed || idx > 0
+  const hasNext = subpath.closed || idx < nodes.length - 1
+
+  if (hasPrev && hasNext) {
+    const prevIdx = (idx - 1 + nodes.length) % nodes.length
+    const nextIdx = (idx + 1) % nodes.length
+    const a = nodes[prevIdx]!
+    const c = nodes[nextIdx]!
+
+    // Cubic Bezier at t=0.5: B = (A + 3*P1 + 3*P2 + C)/8 => P1 + P2 = (8*B - A - C)/3
+    // Keep A.out and C.in directions if non-zero, otherwise distribute offset from chord midpoint
+    const midX = (a.x + c.x) / 2
+    const midY = (a.y + c.y) / 2
+    const shiftX = (4 / 3) * (b.x - midX)
+    const shiftY = (4 / 3) * (b.y - midY)
+
+    const aOutLen = Math.hypot(a.outX, a.outY)
+    const cInLen = Math.hypot(c.inX, c.inY)
+    if (aOutLen > 0.5 || cInLen > 0.5) {
+      nodes[prevIdx] = {
+        ...a,
+        outX: a.outX * 1.5 + shiftX * 0.35,
+        outY: a.outY * 1.5 + shiftY * 0.35
+      }
+      nodes[nextIdx] = {
+        ...c,
+        inX: c.inX * 1.5 + shiftX * 0.35,
+        inY: c.inY * 1.5 + shiftY * 0.35
+      }
+    } else if (Math.hypot(shiftX, shiftY) > 1) {
+      nodes[prevIdx] = { ...a, outX: shiftX * 0.5, outY: shiftY * 0.5 }
+      nodes[nextIdx] = { ...c, inX: shiftX * 0.5, inY: shiftY * 0.5 }
+    }
+  }
+
+  nodes.splice(idx, 1)
+  if (nodes.length < 2) return null
+  return { ...subpath, nodes }
+}
+
+export function deleteSegmentInSubpath(
+  subpath: Subpath,
+  segmentIndex: number
+): { subpaths: Subpath[]; openedClosedShape: boolean } {
+  const n = subpath.nodes.length
+  if (n < 2) return { subpaths: [], openedClosedShape: false }
+
+  if (subpath.closed) {
+    if (segmentIndex < 0 || segmentIndex >= n) {
+      return { subpaths: [subpath], openedClosedShape: false }
+    }
+    const nextIdx = (segmentIndex + 1) % n
+    const rotated = [...subpath.nodes.slice(nextIdx), ...subpath.nodes.slice(0, nextIdx)]
+    return {
+      subpaths: rotated.length >= 2 ? [{ closed: false, nodes: rotated }] : [],
+      openedClosedShape: true
+    }
+  }
+
+  if (segmentIndex < 0 || segmentIndex >= n - 1) {
+    return { subpaths: [subpath], openedClosedShape: false }
+  }
+  const left = subpath.nodes.slice(0, segmentIndex + 1)
+  const right = subpath.nodes.slice(segmentIndex + 1)
+  const out: Subpath[] = []
+  if (left.length >= 2) out.push({ closed: false, nodes: left })
+  if (right.length >= 2) out.push({ closed: false, nodes: right })
+  return { subpaths: out, openedClosedShape: false }
+}
+
+export interface NodeSnapHit {
+  actionId: string
+  subpathIndex: number
+  nodeIndex: number
+  node: PathNode
+  isEndpoint: boolean
+}
+
+export function findNearestNodeSnap(
+  items: Array<{ actionId: string; path: PathData }>,
+  x: number,
+  y: number,
+  threshold: number,
+  excludeNodeId?: string
+): NodeSnapHit | null {
+  let best: NodeSnapHit | null = null
+  let bestDist = threshold
+  for (const item of items) {
+    for (let si = 0; si < item.path.subpaths.length; si++) {
+      const sp = item.path.subpaths[si]!
+      for (let ni = 0; ni < sp.nodes.length; ni++) {
+        const node = sp.nodes[ni]!
+        if (excludeNodeId && node.id === excludeNodeId) continue
+        const d = Math.hypot(node.x - x, node.y - y)
+        if (d <= bestDist) {
+          bestDist = d
+          const isEndpoint = !sp.closed && (ni === 0 || ni === sp.nodes.length - 1)
+          best = { actionId: item.actionId, subpathIndex: si, nodeIndex: ni, node, isEndpoint }
+        }
+      }
+    }
+  }
+  return best
+}
+
+export interface SegmentHit {
+  actionId: string
+  subpathIndex: number
+  segmentIndex: number
+  t: number
+  x: number
+  y: number
+}
+
+export function findNearestSegmentHit(
+  items: Array<{ actionId: string; path: PathData }>,
+  x: number,
+  y: number,
+  threshold: number
+): SegmentHit | null {
+  let best: SegmentHit | null = null
+  let bestDist = threshold
+  const steps = 16
+
+  for (const item of items) {
+    for (let si = 0; si < item.path.subpaths.length; si++) {
+      const sp = item.path.subpaths[si]!
+      const segCount = sp.closed ? sp.nodes.length : sp.nodes.length - 1
+      for (let seg = 0; seg < segCount; seg++) {
+        const n0 = sp.nodes[seg]!
+        const n1 = sp.nodes[(seg + 1) % sp.nodes.length]!
+        for (let k = 0; k <= steps; k++) {
+          const t = k / steps
+          const px = evalCubicBezier(n0.x, n0.x + n0.outX, n1.x + n1.inX, n1.x, t)
+          const py = evalCubicBezier(n0.y, n0.y + n0.outY, n1.y + n1.inY, n1.y, t)
+          const d = Math.hypot(px - x, py - y)
+          if (d <= bestDist) {
+            bestDist = d
+            best = { actionId: item.actionId, subpathIndex: si, segmentIndex: seg, t, x: px, y: py }
+          }
+        }
+      }
+    }
+  }
+  return best
+}
+
 export function createRectPath(
   x: number,
   y: number,

@@ -198,6 +198,14 @@ test('Start screen, New project presets, and Studio shell in light and dark them
         await window.getByTestId('tool-arrow').click()
         await window.getByTestId('tool-node').click()
         await window.getByTestId('tool-pen').click()
+        const penCanvasBox = await window.getByTestId('studio-canvas').boundingBox()
+        if (penCanvasBox) {
+          await window.mouse.click(penCanvasBox.x + 80, penCanvasBox.y + 80)
+          await window.mouse.move(penCanvasBox.x + 160, penCanvasBox.y + 120)
+          await expect(window.getByTestId('pen-preview-line')).toBeVisible()
+          await window.mouse.click(penCanvasBox.x + 160, penCanvasBox.y + 120)
+          await window.keyboard.press('Enter')
+        }
         await window.getByTestId('tool-rect').click()
         await window.getByTestId('tool-shape-builder').click()
         await window.getByTestId('tool-live-paint').click()

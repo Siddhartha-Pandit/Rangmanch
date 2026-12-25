@@ -210,6 +210,11 @@ export function StudioShell({
   const [selectedBoneId, setSelectedBoneId] = useState<string | null>(null)
   const [selectedPathId, setSelectedPathId] = useState<string | null>(null)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
+  const [selectedSegment, setSelectedSegment] = useState<{
+    actionId: string
+    subpathIndex: number
+    segmentIndex: number
+  } | null>(null)
   const [selectedTextId, setSelectedTextId] = useState<string | null>(null)
   const [previousColor, setPreviousColor] = useState(brushColor)
   const [timelineOpen, setTimelineOpen] = useState(true)
@@ -329,11 +334,50 @@ export function StudioShell({
         onTogglePlay()
       } else if (e.key === '0') {
         fitView()
+      } else if (e.key === 'Delete' || (e.key === 'Backspace' && activeTool !== 'pen')) {
+        if (activeTool === 'arrow' && selectedPathId && activeCelId) {
+          e.preventDefault()
+          onCommand({ type: 'path.delete', payload: { celId: activeCelId, actionId: selectedPathId } })
+          setSelectedPathId(null)
+          setSelectedNodeId(null)
+          setSelectedSegment(null)
+        } else if (activeTool === 'node' && selectedNodeId && selectedPathId && activeCelId) {
+          e.preventDefault()
+          onCommand({
+            type: 'path.nodeDelete',
+            payload: { celId: activeCelId, actionId: selectedPathId, nodeId: selectedNodeId }
+          })
+          setSelectedNodeId(null)
+        } else if (activeTool === 'node' && selectedSegment && activeCelId) {
+          e.preventDefault()
+          onCommand({
+            type: 'path.segmentDelete',
+            payload: {
+              celId: activeCelId,
+              actionId: selectedSegment.actionId,
+              subpathIndex: selectedSegment.subpathIndex,
+              segmentIndex: selectedSegment.segmentIndex
+            }
+          })
+          setSelectedSegment(null)
+        }
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onUndo, onRedo, onSave, onOpenProject, onTogglePlay])
+  }, [
+    activeCelId,
+    activeTool,
+    onCommand,
+    onUndo,
+    onRedo,
+    onSave,
+    onOpenProject,
+    onTogglePlay,
+    selectedNodeId,
+    selectedPathId,
+    selectedSegment
+  ])
 
   return (
     <div className="rm-studio" data-testid="studio-shell">
@@ -587,6 +631,85 @@ export function StudioShell({
                 onChange={setFillGapSize}
               />
             ) : null}
+            {activeTool === 'node' && selectedPathId ? (
+              <div className="rm-topbar-group" role="group" aria-label="Node controls" data-testid="node-controls">
+                {selectedNodeId ? (
+                  <>
+                    <Button
+                      variant="secondary"
+                      data-testid="node-corner-btn"
+                      onClick={() =>
+                        onCommand({
+                          type: 'path.nodeKind',
+                          payload: { actionId: selectedPathId, nodeId: selectedNodeId, kind: 'corner' }
+                        })
+                      }
+                    >
+                      Corner
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      data-testid="node-smooth-btn"
+                      onClick={() =>
+                        onCommand({
+                          type: 'path.nodeKind',
+                          payload: { actionId: selectedPathId, nodeId: selectedNodeId, kind: 'smooth' }
+                        })
+                      }
+                    >
+                      Smooth
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      data-testid="node-break-btn"
+                      onClick={() =>
+                        onCommand({
+                          type: 'path.break',
+                          payload: { actionId: selectedPathId, nodeId: selectedNodeId }
+                        })
+                      }
+                    >
+                      Break
+                    </Button>
+                    {activeCelId ? (
+                      <Button
+                        variant="secondary"
+                        data-testid="node-delete-btn"
+                        onClick={() => {
+                          onCommand({
+                            type: 'path.nodeDelete',
+                            payload: { celId: activeCelId, actionId: selectedPathId, nodeId: selectedNodeId }
+                          })
+                          setSelectedNodeId(null)
+                        }}
+                      >
+                        Delete node
+                      </Button>
+                    ) : null}
+                  </>
+                ) : null}
+                {selectedSegment && activeCelId ? (
+                  <Button
+                    variant="secondary"
+                    data-testid="segment-delete-btn"
+                    onClick={() => {
+                      onCommand({
+                        type: 'path.segmentDelete',
+                        payload: {
+                          celId: activeCelId,
+                          actionId: selectedSegment.actionId,
+                          subpathIndex: selectedSegment.subpathIndex,
+                          segmentIndex: selectedSegment.segmentIndex
+                        }
+                      })
+                      setSelectedSegment(null)
+                    }}
+                  >
+                    Delete segment
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
             {activeTool === 'selection' ? (
               <div className="rm-topbar-group" role="group" aria-label="Selection controls">
                 <Button
@@ -786,10 +909,12 @@ export function StudioShell({
               selectedBoneId={selectedBoneId}
               selectedPathId={selectedPathId}
               selectedNodeId={selectedNodeId}
+              selectedSegment={selectedSegment}
               selectedTextId={selectedTextId}
               onSelectBone={setSelectedBoneId}
               onSelectPath={setSelectedPathId}
               onSelectNode={setSelectedNodeId}
+              onSelectSegment={setSelectedSegment}
               onSelectText={setSelectedTextId}
               onCommand={onCommand}
               onChangeSelectionShape={setSelectionShape}
