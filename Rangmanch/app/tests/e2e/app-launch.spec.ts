@@ -185,11 +185,17 @@ test('Start screen, New project presets, and Studio shell in light and dark them
         await window.getByTestId('manch-mode-btn').click()
         await expect(window.getByTestId('manch-panel')).not.toBeVisible()
 
-        // Step 25: Arrow & Node tools present and selectable
+        // Step 25 & 26: Arrow, Node, Pen, and Shape tools present and selectable
         await expect(window.getByTestId('tool-arrow')).toBeVisible()
         await expect(window.getByTestId('tool-node')).toBeVisible()
+        await expect(window.getByTestId('tool-pen')).toBeVisible()
+        await expect(window.getByTestId('tool-rect')).toBeVisible()
+        await expect(window.getByTestId('tool-ellipse')).toBeVisible()
+        await expect(window.getByTestId('tool-polygon')).toBeVisible()
         await window.getByTestId('tool-arrow').click()
         await window.getByTestId('tool-node').click()
+        await window.getByTestId('tool-pen').click()
+        await window.getByTestId('tool-rect').click()
         await window.getByTestId('tool-brush').click()
       }
 

@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type PointerEvent } from 'react'
 import { evaluateCameraAtFrame, evaluateLayerAtFrame } from '../../../shared/keyframes'
-import { flattenSubpath, getPathBounds, hitTestPath, pathToSvgD } from '../../../shared/paths'
+import {
+  createEllipsePath,
+  createPolygonPath,
+  createRectPath,
+  flattenSubpath,
+  getPathBounds,
+  hitTestPath,
+  pathToSvgD,
+  subpathToSvgD
+} from '../../../shared/paths'
 import { computeWorldBones, deformStrokePoints } from '../../../shared/rigging'
-import type { PathData, Project, StrokePoint } from '../../../shared/schema'
+import type { PathData, PathNode, Project, StrokePoint } from '../../../shared/schema'
 import type { SelectionShape } from '../../../shared/selection'
 import { WebGLCanvas, type RenderStroke } from './WebGLCanvas'
 
@@ -125,6 +134,16 @@ export function StudioCanvas({
     | { kind: 'move-node'; pathId: string; nodeId: string; part: 'anchor' | 'in' | 'out'; lastX: number; lastY: number }
     | null
   >(null)
+  const penNodesRef = useRef<PathNode[]>([])
+  const penDragNodeIdxRef = useRef<number | null>(null)
+  const shapeDragRef = useRef<{
+    kind: 'rectangle' | 'ellipse' | 'polygon'
+    startX: number
+    startY: number
+    curX: number
+    curY: number
+    shift: boolean
+  } | null>(null)
   const [isDrawing, setIsDrawing] = useState(false)
   const [liveVersion, setLiveVersion] = useState(0)
   const [cursorCanvasPos, setCursorCanvasPos] = useState<{ x: number; y: number } | null>(null)
@@ -489,6 +508,78 @@ export function StudioCanvas({
       return
     }
 
+    if (activeTool === 'pen' && activeCelId) {
+      const activeLayer = project.layers[activeLayerId]
+      if (!activeLayer || activeLayer.locked || !activeLayer.visible) {
+        onDrawBlocked?.('Unlock or show this layer to draw')
+        return
+      }
+      const pt = toCanvasPoint(e)
+      const nodes = penNodesRef.current
+      if (nodes.length >= 2 && Math.hypot(nodes[0]!.x - pt.x, nodes[0]!.y - pt.y) <= Math.max(10, project.width / 120)) {
+        onCommand?.({
+          type: 'path.add',
+          payload: {
+            celId: activeCelId,
+            path: {
+              subpaths: [{ closed: true, nodes: [...nodes] }],
+              stroke: {
+                brushId: activeBrushId,
+                color: brushColor,
+                size: toolSize,
+                opacity: toolOpacity / 100,
+                seed: 0,
+                ends: 'round'
+              },
+              fill: null,
+              widthProfile: []
+            }
+          }
+        })
+        penNodesRef.current = []
+        penDragNodeIdxRef.current = null
+        setLiveVersion((v) => v + 1)
+        return
+      }
+      const newNode: PathNode = {
+        id: globalThis.crypto.randomUUID(),
+        x: pt.x,
+        y: pt.y,
+        inX: 0,
+        inY: 0,
+        outX: 0,
+        outY: 0,
+        kind: 'corner'
+      }
+      penNodesRef.current = [...nodes, newNode]
+      penDragNodeIdxRef.current = penNodesRef.current.length - 1
+      e.currentTarget.setPointerCapture(e.pointerId)
+      setIsDrawing(true)
+      setLiveVersion((v) => v + 1)
+      return
+    }
+
+    if ((activeTool === 'rect' || activeTool === 'ellipse' || activeTool === 'polygon') && activeCelId) {
+      const activeLayer = project.layers[activeLayerId]
+      if (!activeLayer || activeLayer.locked || !activeLayer.visible) {
+        onDrawBlocked?.('Unlock or show this layer to draw')
+        return
+      }
+      const pt = toCanvasPoint(e)
+      e.currentTarget.setPointerCapture(e.pointerId)
+      shapeDragRef.current = {
+        kind: activeTool === 'rect' ? 'rectangle' : activeTool,
+        startX: pt.x,
+        startY: pt.y,
+        curX: pt.x,
+        curY: pt.y,
+        shift: e.shiftKey
+      }
+      setIsDrawing(true)
+      setLiveVersion((v) => v + 1)
+      return
+    }
+
     if (activeTool === 'selection') {
       const pt = toCanvasPoint(e)
       e.currentTarget.setPointerCapture(e.pointerId)
@@ -543,12 +634,54 @@ export function StudioCanvas({
         if (drag.kind === 'move-path') {
           onCommand?.({ type: 'path.transform', payload: { actionId: drag.pathId, dx, dy } })
         } else {
-          onCommand?.({
-            type: 'path.nodeMove',
-            payload: { actionId: drag.pathId, nodeId: drag.nodeId, part: drag.part, dx, dy }
-          })
+          const targetNode = selectedPathItem?.path.subpaths
+            .flatMap((sp) => sp.nodes)
+            .find((n) => n.id === drag.nodeId)
+          if (targetNode) {
+            if (drag.part === 'anchor') {
+              onCommand?.({
+                type: 'path.nodeMove',
+                payload: { actionId: drag.pathId, nodeId: drag.nodeId, x: targetNode.x + dx, y: targetNode.y + dy }
+              })
+            } else if (drag.part === 'in') {
+              onCommand?.({
+                type: 'path.nodeMove',
+                payload: { actionId: drag.pathId, nodeId: drag.nodeId, inX: targetNode.inX + dx, inY: targetNode.inY + dy }
+              })
+            } else {
+              onCommand?.({
+                type: 'path.nodeMove',
+                payload: { actionId: drag.pathId, nodeId: drag.nodeId, outX: targetNode.outX + dx, outY: targetNode.outY + dy }
+              })
+            }
+          }
         }
       }
+      return
+    }
+    if (penDragNodeIdxRef.current !== null) {
+      const idx = penDragNodeIdxRef.current
+      const node = penNodesRef.current[idx]
+      if (node) {
+        const dx = pt.x - node.x
+        const dy = pt.y - node.y
+        if (Math.hypot(dx, dy) > 3) {
+          const next = [...penNodesRef.current]
+          next[idx] = { ...node, kind: 'smooth', outX: dx, outY: dy, inX: -dx, inY: -dy }
+          penNodesRef.current = next
+          setLiveVersion((v) => v + 1)
+        }
+      }
+      return
+    }
+    if (shapeDragRef.current) {
+      shapeDragRef.current = {
+        ...shapeDragRef.current,
+        curX: pt.x,
+        curY: pt.y,
+        shift: e.shiftKey
+      }
+      setLiveVersion((v) => v + 1)
       return
     }
     if (activeTool === 'selection' && selectionStartRef.current) {
@@ -592,6 +725,48 @@ export function StudioCanvas({
     if (pathDragRef.current) {
       pathDragRef.current = null
       setIsDrawing(false)
+      return
+    }
+    if (penDragNodeIdxRef.current !== null) {
+      penDragNodeIdxRef.current = null
+      setIsDrawing(false)
+      return
+    }
+    if (shapeDragRef.current) {
+      const sd = shapeDragRef.current
+      let w = sd.curX - sd.startX
+      let h = sd.curY - sd.startY
+      if (sd.shift) {
+        const side = Math.max(Math.abs(w), Math.abs(h))
+        w = (w >= 0 ? 1 : -1) * side
+        h = (h >= 0 ? 1 : -1) * side
+      }
+      if (activeCelId && (Math.abs(w) >= 2 || Math.abs(h) >= 2)) {
+        onCommand?.({
+          type: 'shape.add',
+          payload: {
+            celId: activeCelId,
+            shape: sd.kind,
+            x: sd.startX,
+            y: sd.startY,
+            width: w,
+            height: h,
+            sides: 6,
+            stroke: {
+              brushId: activeBrushId,
+              color: brushColor,
+              size: toolSize,
+              opacity: toolOpacity / 100,
+              seed: 0,
+              ends: 'round'
+            },
+            fill: null
+          }
+        })
+      }
+      shapeDragRef.current = null
+      setIsDrawing(false)
+      setLiveVersion((v) => v + 1)
       return
     }
     if (activeTool === 'selection') {
@@ -714,8 +889,117 @@ export function StudioCanvas({
         onPointerMove={handlePointerMove}
         onPointerUp={finishStroke}
         onPointerCancel={finishStroke}
+        onDoubleClick={() => {
+          if (activeTool === 'pen' && activeCelId && penNodesRef.current.length >= 2) {
+            onCommand?.({
+              type: 'path.add',
+              payload: {
+                celId: activeCelId,
+                path: {
+                  subpaths: [{ closed: false, nodes: [...penNodesRef.current] }],
+                  stroke: {
+                    brushId: activeBrushId,
+                    color: brushColor,
+                    size: toolSize,
+                    opacity: toolOpacity / 100,
+                    seed: 0,
+                    ends: 'round'
+                  },
+                  fill: null,
+                  widthProfile: []
+                }
+              }
+            })
+            penNodesRef.current = []
+            penDragNodeIdxRef.current = null
+            setLiveVersion((v) => v + 1)
+          }
+        }}
         onPointerLeave={() => setCursorCanvasPos(null)}
       />
+
+      {activeTool === 'pen' && penNodesRef.current.length > 0 ? (
+        <svg
+          viewBox={`0 0 ${project.width} ${project.height}`}
+          data-testid="pen-draft-overlay"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none'
+          }}
+        >
+          {penNodesRef.current.length >= 2 ? (
+            <path
+              d={subpathToSvgD({ closed: false, nodes: penNodesRef.current })}
+              fill="none"
+              stroke={brushColor}
+              strokeWidth={Math.max(1.5, toolSize)}
+              strokeOpacity={toolOpacity / 100}
+            />
+          ) : null}
+          {penNodesRef.current.map((n, idx) => (
+            <circle
+              key={n.id}
+              cx={n.x}
+              cy={n.y}
+              r={Math.max(4, project.width / 260)}
+              fill={idx === 0 ? '#1F4E9A' : '#FFFFFF'}
+              stroke="#1F4E9A"
+              strokeWidth={1.5}
+            />
+          ))}
+        </svg>
+      ) : null}
+
+      {shapeDragRef.current ? (
+        <svg
+          viewBox={`0 0 ${project.width} ${project.height}`}
+          data-testid="shape-draft-overlay"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none'
+          }}
+        >
+          {(() => {
+            const sd = shapeDragRef.current!
+            let w = sd.curX - sd.startX
+            let h = sd.curY - sd.startY
+            if (sd.shift) {
+              const side = Math.max(Math.abs(w), Math.abs(h))
+              w = (w >= 0 ? 1 : -1) * side
+              h = (h >= 0 ? 1 : -1) * side
+            }
+            const stroke = {
+              brushId: activeBrushId,
+              color: brushColor,
+              size: toolSize,
+              opacity: toolOpacity / 100,
+              seed: 0,
+              ends: 'round' as const
+            }
+            const preview =
+              sd.kind === 'rectangle'
+                ? createRectPath(sd.startX, sd.startY, w, h, stroke, null, () => 'p')
+                : sd.kind === 'ellipse'
+                  ? createEllipsePath(sd.startX, sd.startY, w, h, stroke, null, () => 'p')
+                  : createPolygonPath(sd.startX, sd.startY, w, h, 6, stroke, null, () => 'p')
+            return (
+              <path
+                d={pathToSvgD(preview)}
+                fill="none"
+                stroke={brushColor}
+                strokeWidth={Math.max(1.5, toolSize)}
+                strokeDasharray="6 4"
+              />
+            )
+          })()}
+        </svg>
+      ) : null}
 
       {visiblePaths.some((p) => p.path.fill && p.path.fill !== 'none') ? (
         <svg

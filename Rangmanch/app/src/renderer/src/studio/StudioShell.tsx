@@ -2,8 +2,10 @@ import {
   Bone,
   Bot,
   Brush,
+  Circle,
   Droplet,
   Eraser,
+  Hexagon,
   Home,
   Lasso,
   Layers as LayersIcon,
@@ -13,8 +15,10 @@ import {
   PaintBucket,
   Palette,
   PanelBottomClose,
+  PenTool,
   Redo2,
   RotateCw,
+  Square,
   Trash2,
   Undo2,
   ZoomIn,
@@ -42,6 +46,10 @@ import { TimelinePanel } from '../components/TimelinePanel'
 export type StudioTool =
   | 'arrow'
   | 'node'
+  | 'pen'
+  | 'rect'
+  | 'ellipse'
+  | 'polygon'
   | 'brush'
   | 'eraser'
   | 'smudge'
@@ -291,6 +299,8 @@ export function StudioShell({
         setActiveTool('arrow')
       } else if (e.key.toLowerCase() === 'a') {
         setActiveTool('node')
+      } else if (e.key.toLowerCase() === 'p') {
+        setActiveTool('pen')
       } else if (e.key.toLowerCase() === 'b') {
         setActiveTool('brush')
       } else if (e.key.toLowerCase() === 'e') {
@@ -401,6 +411,35 @@ export function StudioShell({
               active={activeTool === 'node'}
               icon={<MousePointer2 size={20} />}
               onClick={() => setActiveTool('node')}
+            />
+            <ToolButton
+              label="Pen"
+              shortcut="P"
+              data-testid="tool-pen"
+              active={activeTool === 'pen'}
+              icon={<PenTool size={20} />}
+              onClick={() => setActiveTool('pen')}
+            />
+            <ToolButton
+              label="Rectangle"
+              data-testid="tool-rect"
+              active={activeTool === 'rect'}
+              icon={<Square size={20} />}
+              onClick={() => setActiveTool('rect')}
+            />
+            <ToolButton
+              label="Ellipse"
+              data-testid="tool-ellipse"
+              active={activeTool === 'ellipse'}
+              icon={<Circle size={20} />}
+              onClick={() => setActiveTool('ellipse')}
+            />
+            <ToolButton
+              label="Polygon"
+              data-testid="tool-polygon"
+              active={activeTool === 'polygon'}
+              icon={<Hexagon size={20} />}
+              onClick={() => setActiveTool('polygon')}
             />
             <ToolButton
               label="Brush"

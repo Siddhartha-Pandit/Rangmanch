@@ -12,6 +12,9 @@ import {
 } from '../schema'
 import {
   breakSubpathAtNode,
+  createEllipsePath,
+  createPolygonPath,
+  createRectPath,
   insertNodeInSubpath,
   setNodeKind,
   transformPathData
@@ -1934,6 +1937,47 @@ export class CommandProcessor {
             },
             actions: nextActions,
             paths: nextPaths,
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'shape.add': {
+        const cel = current.cels[command.payload.celId]
+        if (!cel) return { ok: false, error: 'Cel not found' }
+        const actionId = command.payload.actionId ?? newId()
+        const makeId = (): string => newId()
+        const stroke = command.payload.stroke
+        const fill = command.payload.fill
+        const pathData =
+          command.payload.shape === 'rectangle'
+            ? createRectPath(command.payload.x, command.payload.y, command.payload.width, command.payload.height, stroke, fill, makeId)
+            : command.payload.shape === 'ellipse'
+              ? createEllipsePath(command.payload.x, command.payload.y, command.payload.width, command.payload.height, stroke, fill, makeId)
+              : createPolygonPath(command.payload.x, command.payload.y, command.payload.width, command.payload.height, command.payload.sides, stroke, fill, makeId)
+        const action: DrawingAction = {
+          id: actionId,
+          type: 'path',
+          brushId: stroke?.brushId ?? 'pen-gel',
+          color: stroke?.color ?? fill ?? '#1E1E22',
+          size: stroke?.size ?? 4,
+          opacity: stroke?.opacity ?? 1,
+          seed: stroke?.seed ?? 1,
+          transform: { ...DEFAULT_TRANSFORM },
+          source: command.source ?? 'user',
+          pointOffset: 0,
+          pointCount: 0
+        }
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: {
+              ...current.cels,
+              [cel.id]: { ...cel, actionIds: [...cel.actionIds, actionId] }
+            },
+            actions: { ...current.actions, [actionId]: action },
+            paths: { ...current.paths, [actionId]: pathData },
             updatedAt: now
           }
         }

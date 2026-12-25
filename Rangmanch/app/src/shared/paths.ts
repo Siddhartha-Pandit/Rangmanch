@@ -262,3 +262,109 @@ export function breakSubpathAtNode(subpath: Subpath, nodeId: string): Subpath[] 
   if (right.length >= 2) out.push({ closed: false, nodes: right })
   return out
 }
+
+export function createRectPath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  stroke: PathData['stroke'],
+  fill: string | null,
+  makeId: () => string
+): PathData {
+  const x0 = Math.min(x, x + width)
+  const y0 = Math.min(y, y + height)
+  const w = Math.abs(width)
+  const h = Math.abs(height)
+  return {
+    subpaths: [
+      {
+        closed: true,
+        nodes: [
+          { id: makeId(), x: x0, y: y0, inX: 0, inY: 0, outX: 0, outY: 0, kind: 'corner' },
+          { id: makeId(), x: x0 + w, y: y0, inX: 0, inY: 0, outX: 0, outY: 0, kind: 'corner' },
+          { id: makeId(), x: x0 + w, y: y0 + h, inX: 0, inY: 0, outX: 0, outY: 0, kind: 'corner' },
+          { id: makeId(), x: x0, y: y0 + h, inX: 0, inY: 0, outX: 0, outY: 0, kind: 'corner' }
+        ]
+      }
+    ],
+    stroke,
+    fill,
+    widthProfile: []
+  }
+}
+
+export function createEllipsePath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  stroke: PathData['stroke'],
+  fill: string | null,
+  makeId: () => string
+): PathData {
+  const x0 = Math.min(x, x + width)
+  const y0 = Math.min(y, y + height)
+  const rx = Math.abs(width) / 2
+  const ry = Math.abs(height) / 2
+  const cx = x0 + rx
+  const cy = y0 + ry
+  const k = 0.5522847498
+  const kx = rx * k
+  const ky = ry * k
+  return {
+    subpaths: [
+      {
+        closed: true,
+        nodes: [
+          { id: makeId(), x: cx, y: cy - ry, inX: -kx, inY: 0, outX: kx, outY: 0, kind: 'smooth' },
+          { id: makeId(), x: cx + rx, y: cy, inX: 0, inY: -ky, outX: 0, outY: ky, kind: 'smooth' },
+          { id: makeId(), x: cx, y: cy + ry, inX: kx, inY: 0, outX: -kx, outY: 0, kind: 'smooth' },
+          { id: makeId(), x: cx - rx, y: cy, inX: 0, inY: ky, outX: 0, outY: -ky, kind: 'smooth' }
+        ]
+      }
+    ],
+    stroke,
+    fill,
+    widthProfile: []
+  }
+}
+
+export function createPolygonPath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  sides: number,
+  stroke: PathData['stroke'],
+  fill: string | null,
+  makeId: () => string
+): PathData {
+  const n = Math.max(3, Math.round(sides))
+  const x0 = Math.min(x, x + width)
+  const y0 = Math.min(y, y + height)
+  const rx = Math.abs(width) / 2
+  const ry = Math.abs(height) / 2
+  const cx = x0 + rx
+  const cy = y0 + ry
+  const nodes: PathNode[] = []
+  for (let i = 0; i < n; i++) {
+    const angle = -Math.PI / 2 + (i * 2 * Math.PI) / n
+    nodes.push({
+      id: makeId(),
+      x: cx + rx * Math.cos(angle),
+      y: cy + ry * Math.sin(angle),
+      inX: 0,
+      inY: 0,
+      outX: 0,
+      outY: 0,
+      kind: 'corner'
+    })
+  }
+  return {
+    subpaths: [{ closed: true, nodes }],
+    stroke,
+    fill,
+    widthProfile: []
+  }
+}
