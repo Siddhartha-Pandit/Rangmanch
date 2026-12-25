@@ -562,8 +562,9 @@ export function StudioCanvas({
             r={Math.max(2, toolSize / 2)}
             fill="none"
             stroke="#FFFFFF"
-            strokeOpacity={0.8}
-            strokeWidth={Math.max(1.5, project.width / (420 * viewZoom))}
+            strokeOpacity={0.75}
+            strokeWidth={1}
+            vectorEffect="non-scaling-stroke"
           />
           <circle
             cx={cursorCanvasPos.x}
@@ -571,8 +572,9 @@ export function StudioCanvas({
             r={Math.max(2, toolSize / 2)}
             fill="none"
             stroke="#1E1E22"
-            strokeWidth={Math.max(1.5, project.width / (420 * viewZoom))}
-            strokeDasharray={`${Math.max(2, project.width / (260 * viewZoom))} ${Math.max(2, project.width / (260 * viewZoom))}`}
+            strokeWidth={1}
+            vectorEffect="non-scaling-stroke"
+            strokeDasharray={`${Math.max(1.5, project.width / (420 * viewZoom))} ${Math.max(2, project.width / (320 * viewZoom))}`}
           />
         </svg>
       ) : null}
