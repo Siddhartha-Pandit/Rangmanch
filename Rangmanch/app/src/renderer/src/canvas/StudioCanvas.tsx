@@ -151,8 +151,13 @@ export function StudioCanvas({
   const penContinuingRef = useRef<{ actionId: string; subpathIndex: number } | null>(null)
   const penFinishOnReleaseRef = useRef<boolean>(false)
   const nodeMergeTargetRef = useRef<NodeSnapHit | null>(null)
-  const [penCursorPos, setPenCursorPos] = useState<{ x: number; y: number } | null>(null)
+  const snapPosRef = useRef<{ x: number; y: number } | null>(null)
   const [snapHighlightPos, setSnapHighlightPos] = useState<{ x: number; y: number } | null>(null)
+  const brushCursorSvgRef = useRef<SVGSVGElement | null>(null)
+  const brushCursorCircle1Ref = useRef<SVGCircleElement | null>(null)
+  const brushCursorCircle2Ref = useRef<SVGCircleElement | null>(null)
+  const penPreviewLineRef = useRef<SVGLineElement | null>(null)
+  const liveRafRef = useRef<number | null>(null)
   const shapeDragRef = useRef<{
     kind: 'rectangle' | 'ellipse' | 'polygon'
     startX: number
@@ -162,10 +167,21 @@ export function StudioCanvas({
     shift: boolean
   } | null>(null)
   const [isDrawing, setIsDrawing] = useState(false)
-  const [liveVersion, setLiveVersion] = useState(0)
-  const [cursorCanvasPos, setCursorCanvasPos] = useState<{ x: number; y: number } | null>(null)
+  const [, setLiveVersion] = useState(0)
   const [hoverRegionIdx, setHoverRegionIdx] = useState<number | null>(null)
   const shapeBuilderPtsRef = useRef<Array<{ x: number; y: number; alt: boolean }>>([])
+
+  const updateSnapHighlight = useCallback((next: { x: number; y: number } | null): void => {
+    const prev = snapPosRef.current
+    if (
+      (prev === null && next === null) ||
+      (prev !== null && next !== null && prev.x === next.x && prev.y === next.y)
+    ) {
+      return
+    }
+    snapPosRef.current = next
+    setSnapHighlightPos(next)
+  }, [])
 
   const activeCelId = useMemo(() => {
     const cel = Object.values(project.cels).find(
@@ -326,8 +342,7 @@ export function StudioCanvas({
         penNodesRef.current = []
         penDragNodeIdxRef.current = null
         penContinuingRef.current = null
-        setPenCursorPos(null)
-        setSnapHighlightPos(null)
+        updateSnapHighlight(null)
         setLiveVersion((v) => v + 1)
         return
       }
@@ -370,17 +385,15 @@ export function StudioCanvas({
       penNodesRef.current = []
       penDragNodeIdxRef.current = null
       penContinuingRef.current = null
-      setPenCursorPos(null)
-      setSnapHighlightPos(null)
+      updateSnapHighlight(null)
       setLiveVersion((v) => v + 1)
     },
-    [activeCelId, activeBrushId, brushColor, onCommand, onSelectPath, project.paths, toolOpacity, toolSize]
+    [activeCelId, activeBrushId, brushColor, onCommand, onSelectPath, project.paths, toolOpacity, toolSize, updateSnapHighlight]
   )
 
   useEffect(() => {
     if (activeTool !== 'pen') {
-      setPenCursorPos(null)
-      setSnapHighlightPos(null)
+      updateSnapHighlight(null)
       return
     }
     const onKeyDown = (e: globalThis.KeyboardEvent): void => {
@@ -399,13 +412,13 @@ export function StudioCanvas({
         penNodesRef.current = []
         penDragNodeIdxRef.current = null
         penContinuingRef.current = null
-        setSnapHighlightPos(null)
+        updateSnapHighlight(null)
         setLiveVersion((v) => v + 1)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeTool, commitPenDraft])
+  }, [activeTool, commitPenDraft, updateSnapHighlight])
 
   const selectedPathItem = useMemo(
     () => visiblePaths.find((item) => item.actionId === selectedPathId) ?? null,
@@ -457,34 +470,36 @@ export function StudioCanvas({
     }
   }, [])
 
-  useEffect(() => {
+  const renderLiveCanvas = useCallback((): void => {
     const renderer = rendererRef.current
     if (!renderer) {
       return
     }
-    const allStrokes: RenderStroke[] = [...committedStrokes]
-    if (aiDrawingStroke && aiDrawingStroke.points.length > 0) {
-      allStrokes.push({
-        mode: 'stroke',
-        color: aiDrawingStroke.color,
-        size: aiDrawingStroke.size,
-        opacity: aiDrawingStroke.opacity,
-        points: aiDrawingStroke.points
-      })
-    }
-    if (activePointsRef.current.length > 0) {
-      allStrokes.push({
-        mode: activeTool === 'eraser' ? 'erase' : activeTool === 'smudge' ? 'smudge' : 'stroke',
-        brushId: activeBrushId,
-        seed: 1,
-        color: brushColor,
-        size: toolSize,
-        opacity: toolOpacity / 100,
-        points: activePointsRef.current
-      })
-    }
-
-    renderer.render(project.width, project.height, project.background, allStrokes)
+    const baseStrokes: RenderStroke[] = aiDrawingStroke && aiDrawingStroke.points.length > 0
+      ? [
+          ...committedStrokes,
+          {
+            mode: 'stroke',
+            color: aiDrawingStroke.color,
+            size: aiDrawingStroke.size,
+            opacity: aiDrawingStroke.opacity,
+            points: aiDrawingStroke.points
+          }
+        ]
+      : committedStrokes
+    const liveStroke: RenderStroke | null =
+      activePointsRef.current.length > 0
+        ? {
+            mode: activeTool === 'eraser' ? 'erase' : activeTool === 'smudge' ? 'smudge' : 'stroke',
+            brushId: activeBrushId,
+            seed: 1,
+            color: brushColor,
+            size: toolSize,
+            opacity: toolOpacity / 100,
+            points: activePointsRef.current
+          }
+        : null
+    renderer.renderScene(project.width, project.height, project.background, baseStrokes, liveStroke)
   }, [
     project.width,
     project.height,
@@ -495,9 +510,28 @@ export function StudioCanvas({
     activeBrushId,
     brushColor,
     toolSize,
-    toolOpacity,
-    liveVersion
+    toolOpacity
   ])
+
+  const scheduleLiveRender = useCallback((): void => {
+    if (liveRafRef.current !== null) return
+    liveRafRef.current = window.requestAnimationFrame(() => {
+      liveRafRef.current = null
+      renderLiveCanvas()
+    })
+  }, [renderLiveCanvas])
+
+  useEffect(() => {
+    renderLiveCanvas()
+  }, [renderLiveCanvas])
+
+  useEffect(() => {
+    return () => {
+      if (liveRafRef.current !== null) {
+        window.cancelAnimationFrame(liveRafRef.current)
+      }
+    }
+  }, [])
 
   const toCanvasPoint = useCallback(
     (e: PointerEvent<HTMLCanvasElement>): StrokePoint => {
@@ -935,23 +969,32 @@ export function StudioCanvas({
     strokeStartMsRef.current = performance.now()
     activePointsRef.current = [pt]
     setIsDrawing(true)
-    setLiveVersion((v) => v + 1)
+    scheduleLiveRender()
   }
 
   const handlePointerMove = (e: PointerEvent<HTMLCanvasElement>): void => {
     const pt = toCanvasPoint(e)
     if (activeTool === 'brush' || activeTool === 'eraser' || activeTool === 'smudge') {
-      setCursorCanvasPos({ x: pt.x, y: pt.y })
-    } else if (cursorCanvasPos) {
-      setCursorCanvasPos(null)
+      if (brushCursorSvgRef.current) {
+        brushCursorSvgRef.current.style.display = 'block'
+        brushCursorCircle1Ref.current?.setAttribute('cx', String(pt.x))
+        brushCursorCircle1Ref.current?.setAttribute('cy', String(pt.y))
+        brushCursorCircle2Ref.current?.setAttribute('cx', String(pt.x))
+        brushCursorCircle2Ref.current?.setAttribute('cy', String(pt.y))
+      }
+    } else if (brushCursorSvgRef.current) {
+      brushCursorSvgRef.current.style.display = 'none'
     }
 
-    if (activeTool === 'pen' && !isDrawing) {
+    if (activeTool === 'pen' && !isDrawing && penNodesRef.current.length > 0) {
       const thresh = getSnapThreshold()
       const draftFirst = penNodesRef.current.length >= 2 ? penNodesRef.current[0]! : null
+      let targetX = pt.x
+      let targetY = pt.y
       if (draftFirst && Math.hypot(draftFirst.x - pt.x, draftFirst.y - pt.y) <= thresh) {
-        setPenCursorPos({ x: draftFirst.x, y: draftFirst.y })
-        setSnapHighlightPos({ x: draftFirst.x, y: draftFirst.y })
+        targetX = draftFirst.x
+        targetY = draftFirst.y
+        updateSnapHighlight({ x: draftFirst.x, y: draftFirst.y })
       } else {
         const snap = findNearestNodeSnap(
           visiblePaths.map((v) => ({ actionId: v.actionId, path: v.path })),
@@ -960,13 +1003,26 @@ export function StudioCanvas({
           thresh
         )
         if (snap) {
-          setPenCursorPos({ x: snap.node.x, y: snap.node.y })
-          setSnapHighlightPos({ x: snap.node.x, y: snap.node.y })
+          targetX = snap.node.x
+          targetY = snap.node.y
+          updateSnapHighlight({ x: snap.node.x, y: snap.node.y })
         } else {
-          setPenCursorPos({ x: pt.x, y: pt.y })
-          setSnapHighlightPos(null)
+          updateSnapHighlight(null)
         }
       }
+      if (penPreviewLineRef.current) {
+        penPreviewLineRef.current.style.display = 'block'
+        penPreviewLineRef.current.setAttribute('x2', String(targetX))
+        penPreviewLineRef.current.setAttribute('y2', String(targetY))
+      }
+    } else if (activeTool === 'pen' && !isDrawing) {
+      const snap = findNearestNodeSnap(
+        visiblePaths.map((v) => ({ actionId: v.actionId, path: v.path })),
+        pt.x,
+        pt.y,
+        getSnapThreshold()
+      )
+      updateSnapHighlight(snap ? { x: snap.node.x, y: snap.node.y } : null)
     }
 
     if (activeTool === 'shapeBuilder' && !isDrawing) {
@@ -1015,10 +1071,10 @@ export function StudioCanvas({
                 )
                 if (snap && snap.isEndpoint) {
                   nodeMergeTargetRef.current = snap
-                  setSnapHighlightPos({ x: snap.node.x, y: snap.node.y })
+                  updateSnapHighlight({ x: snap.node.x, y: snap.node.y })
                 } else {
                   nodeMergeTargetRef.current = null
-                  setSnapHighlightPos(null)
+                  updateSnapHighlight(null)
                 }
               }
             } else if (drag.part === 'in') {
@@ -1093,7 +1149,7 @@ export function StudioCanvas({
       return
     }
     activePointsRef.current.push(pt)
-    setLiveVersion((v) => v + 1)
+    scheduleLiveRender()
   }
 
   const finishStroke = (): void => {
@@ -1134,7 +1190,7 @@ export function StudioCanvas({
         onSelectNode?.(targ.node.id)
       }
       nodeMergeTargetRef.current = null
-      setSnapHighlightPos(null)
+      updateSnapHighlight(null)
       pathDragRef.current = null
       setIsDrawing(false)
       return
@@ -1285,8 +1341,8 @@ export function StudioCanvas({
       <canvas
         ref={canvasRef}
         data-testid="studio-canvas"
-        width={Math.min(project.width, 1920)}
-        height={Math.min(project.height, 1920)}
+        width={Math.min(project.width, 1600)}
+        height={Math.min(project.height, 1600)}
         style={{
           position: 'relative',
           width: '100%',
@@ -1317,8 +1373,12 @@ export function StudioCanvas({
           }
         }}
         onPointerLeave={() => {
-          setCursorCanvasPos(null)
-          setPenCursorPos(null)
+          if (brushCursorSvgRef.current) {
+            brushCursorSvgRef.current.style.display = 'none'
+          }
+          if (penPreviewLineRef.current) {
+            penPreviewLineRef.current.style.display = 'none'
+          }
         }}
       />
 
@@ -1343,18 +1403,18 @@ export function StudioCanvas({
               strokeOpacity={toolOpacity / 100}
             />
           ) : null}
-          {penCursorPos ? (
-            <line
-              data-testid="pen-preview-line"
-              x1={penNodesRef.current[penNodesRef.current.length - 1]!.x}
-              y1={penNodesRef.current[penNodesRef.current.length - 1]!.y}
-              x2={penCursorPos.x}
-              y2={penCursorPos.y}
-              stroke="#1F4E9A"
-              strokeWidth={Math.max(1.5, project.width / 700)}
-              strokeDasharray="6 4"
-            />
-          ) : null}
+          <line
+            ref={penPreviewLineRef}
+            data-testid="pen-preview-line"
+            x1={penNodesRef.current[penNodesRef.current.length - 1]!.x}
+            y1={penNodesRef.current[penNodesRef.current.length - 1]!.y}
+            x2={penNodesRef.current[penNodesRef.current.length - 1]!.x}
+            y2={penNodesRef.current[penNodesRef.current.length - 1]!.y}
+            stroke="#1F4E9A"
+            strokeWidth={Math.max(1.5, project.width / 700)}
+            strokeDasharray="6 4"
+            style={{ display: 'none' }}
+          />
           {penNodesRef.current.map((n, idx) => (
             <circle
               key={n.id}
@@ -1657,9 +1717,9 @@ export function StudioCanvas({
         </svg>
       ) : null}
 
-      {cursorCanvasPos &&
-      (activeTool === 'brush' || activeTool === 'eraser' || activeTool === 'smudge') ? (
+      {activeTool === 'brush' || activeTool === 'eraser' || activeTool === 'smudge' ? (
         <svg
+          ref={brushCursorSvgRef}
           viewBox={`0 0 ${project.width} ${project.height}`}
           data-testid="brush-cursor-ring"
           style={{
@@ -1667,12 +1727,14 @@ export function StudioCanvas({
             inset: 0,
             width: '100%',
             height: '100%',
-            pointerEvents: 'none'
+            pointerEvents: 'none',
+            display: 'none'
           }}
         >
           <circle
-            cx={cursorCanvasPos.x}
-            cy={cursorCanvasPos.y}
+            ref={brushCursorCircle1Ref}
+            cx={0}
+            cy={0}
             r={Math.max(2, toolSize / 2)}
             fill="none"
             stroke="#FFFFFF"
@@ -1681,8 +1743,9 @@ export function StudioCanvas({
             vectorEffect="non-scaling-stroke"
           />
           <circle
-            cx={cursorCanvasPos.x}
-            cy={cursorCanvasPos.y}
+            ref={brushCursorCircle2Ref}
+            cx={0}
+            cy={0}
             r={Math.max(2, toolSize / 2)}
             fill="none"
             stroke="#1E1E22"

@@ -255,11 +255,19 @@ export class WebGLCanvas {
   private readonly stampGrainLoc: WebGLUniformLocation | null = null
   private readonly stampTipLoc: WebGLUniformLocation | null = null
   private readonly stampBuffer: WebGLBuffer | null = null
+  private cacheFbo: WebGLFramebuffer | null = null
+  private cacheTex: WebGLTexture | null = null
+  private cacheWidth = 0
+  private cacheHeight = 0
+  private cachedStrokesRef: RenderStroke[] | null = null
+  private cachedLogicalW = 0
+  private cachedLogicalH = 0
 
   constructor(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', {
       alpha: true,
       antialias: true,
+      desynchronized: true,
       premultipliedAlpha: false,
       preserveDrawingBuffer: true
     })
@@ -359,6 +367,118 @@ export class WebGLCanvas {
     return Boolean(this.gl && this.program)
   }
 
+  private ensureCacheFbo(gl: WebGL2RenderingContext): boolean {
+    const w = gl.canvas.width
+    const h = gl.canvas.height
+    if (w <= 0 || h <= 0) return false
+    if (this.cacheFbo && this.cacheTex && this.cacheWidth === w && this.cacheHeight === h) {
+      return true
+    }
+    if (this.cacheTex) gl.deleteTexture(this.cacheTex)
+    if (this.cacheFbo) gl.deleteFramebuffer(this.cacheFbo)
+
+    const tex = gl.createTexture()
+    const fbo = gl.createFramebuffer()
+    if (!tex || !fbo) return false
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    this.cacheTex = tex
+    this.cacheFbo = fbo
+    this.cacheWidth = w
+    this.cacheHeight = h
+    this.cachedStrokesRef = null
+    return true
+  }
+
+  private blitCacheTexture(gl: WebGL2RenderingContext): void {
+    if (!this.texProgram || !this.texBuffer || !this.cacheTex) return
+    const quad = new Float32Array([
+      -1, -1, 0, 0,
+      1, -1, 1, 0,
+      -1, 1, 0, 1,
+      -1, 1, 0, 1,
+      1, -1, 1, 0,
+      1, 1, 1, 1
+    ])
+    gl.useProgram(this.texProgram)
+    gl.blendFunc(gl.ONE, gl.ZERO)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.cacheTex)
+    gl.uniform1i(this.texLoc, 0)
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.texBuffer)
+    gl.bufferData(gl.ARRAY_BUFFER, quad, gl.DYNAMIC_DRAW)
+    gl.enableVertexAttribArray(this.texPosLoc)
+    gl.vertexAttribPointer(this.texPosLoc, 2, gl.FLOAT, false, 16, 0)
+    gl.enableVertexAttribArray(this.texUvLoc)
+    gl.vertexAttribPointer(this.texUvLoc, 2, gl.FLOAT, false, 16, 8)
+    gl.drawArrays(gl.TRIANGLES, 0, 6)
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+  }
+
+  renderScene(
+    canvasWidth: number,
+    canvasHeight: number,
+    background: string | null,
+    committedStrokes: RenderStroke[],
+    liveStroke: RenderStroke | null = null
+  ): void {
+    const gl = this.gl
+    if (!gl || !this.program || !this.buffer) return
+
+    if (!liveStroke || !this.texProgram || !this.ensureCacheFbo(gl)) {
+      const list = liveStroke ? [...committedStrokes, liveStroke] : committedStrokes
+      this.render(canvasWidth, canvasHeight, background, list)
+      if (!liveStroke && this.ensureCacheFbo(gl)) {
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null)
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.cacheFbo)
+        gl.blitFramebuffer(
+          0,
+          0,
+          gl.canvas.width,
+          gl.canvas.height,
+          0,
+          0,
+          gl.canvas.width,
+          gl.canvas.height,
+          gl.COLOR_BUFFER_BIT,
+          gl.NEAREST
+        )
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+        this.cachedStrokesRef = committedStrokes
+        this.cachedLogicalW = canvasWidth
+        this.cachedLogicalH = canvasHeight
+      }
+      return
+    }
+
+    if (
+      this.cachedStrokesRef !== committedStrokes ||
+      this.cachedLogicalW !== canvasWidth ||
+      this.cachedLogicalH !== canvasHeight
+    ) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.cacheFbo)
+      this.render(canvasWidth, canvasHeight, background, committedStrokes)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      this.cachedStrokesRef = committedStrokes
+      this.cachedLogicalW = canvasWidth
+      this.cachedLogicalH = canvasHeight
+    }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.viewport(0, 0, gl.canvas.width, gl.canvas.height)
+    gl.clearColor(0, 0, 0, 0)
+    gl.clear(gl.COLOR_BUFFER_BIT)
+    this.blitCacheTexture(gl)
+    this.drawStrokeList(canvasWidth, canvasHeight, [liveStroke])
+  }
+
   render(
     canvasWidth: number,
     canvasHeight: number,
@@ -373,6 +493,18 @@ export class WebGLCanvas {
     gl.viewport(0, 0, gl.canvas.width, gl.canvas.height)
     gl.clearColor(0, 0, 0, 0)
     gl.clear(gl.COLOR_BUFFER_BIT)
+    this.drawStrokeList(canvasWidth, canvasHeight, strokes)
+  }
+
+  private drawStrokeList(
+    canvasWidth: number,
+    canvasHeight: number,
+    strokes: RenderStroke[]
+  ): void {
+    const gl = this.gl
+    if (!gl || !this.program || !this.buffer) {
+      return
+    }
 
     gl.useProgram(this.program)
     gl.uniform2f(this.resolutionLoc, canvasWidth, canvasHeight)
@@ -691,6 +823,12 @@ export class WebGLCanvas {
   dispose(): void {
     if (!this.gl) {
       return
+    }
+    if (this.cacheTex) {
+      this.gl.deleteTexture(this.cacheTex)
+    }
+    if (this.cacheFbo) {
+      this.gl.deleteFramebuffer(this.cacheFbo)
     }
     if (this.buffer) {
       this.gl.deleteBuffer(this.buffer)
