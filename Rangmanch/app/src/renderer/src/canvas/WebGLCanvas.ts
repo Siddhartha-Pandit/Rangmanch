@@ -267,7 +267,6 @@ export class WebGLCanvas {
     const gl = canvas.getContext('webgl2', {
       alpha: true,
       antialias: true,
-      desynchronized: true,
       premultipliedAlpha: false,
       preserveDrawingBuffer: true
     })
