@@ -24,6 +24,7 @@ export type RestoreAutosaveResponse =
 export interface RangmanchBridge {
   appName: string
   platform: NodeJS.Platform
+  chooseSavePath: (defaultName: string) => Promise<{ canceled: boolean; filePath: string | null }>
   saveProject: (
     project: Project,
     filePath: string | null,
@@ -81,6 +82,7 @@ export interface RangmanchBridge {
 const api: RangmanchBridge = {
   appName: 'Rangmanch',
   platform: process.platform,
+  chooseSavePath: (defaultName) => ipcRenderer.invoke('rgm:choose-save-path', defaultName),
   saveProject: (project, filePath, forceSaveAs = false) =>
     ipcRenderer.invoke('rgm:save', project, filePath, forceSaveAs),
   openProjectDialog: () => ipcRenderer.invoke('rgm:open-dialog'),

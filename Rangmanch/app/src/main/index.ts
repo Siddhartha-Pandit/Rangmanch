@@ -164,6 +164,21 @@ function registerIpcHandlers(storage: LocalProjectStorage): void {
     return { ok: true, filePath: targetPath, recent }
   }
 
+  ipcMain.handle('rgm:choose-save-path', async (_event, defaultName: string) => {
+    const result = await dialog.showSaveDialog({
+      title: 'Choose Project Save Location',
+      defaultPath: `${defaultName || 'Untitled'}.rgm`,
+      filters: [{ name: 'Rangmanch Project', extensions: ['rgm'] }]
+    })
+    if (result.canceled || !result.filePath) {
+      return { canceled: true, filePath: null }
+    }
+    const targetPath = result.filePath.toLowerCase().endsWith('.rgm')
+      ? result.filePath
+      : `${result.filePath}.rgm`
+    return { canceled: false, filePath: targetPath }
+  })
+
   ipcMain.handle(
     'rgm:save',
     async (_event, project: Project, filePath: string | null, forceSaveAs = false) => {

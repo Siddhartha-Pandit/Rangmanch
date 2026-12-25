@@ -221,6 +221,7 @@
 .rm-modal {
   width: var(--rm-modal-w);
   max-width: calc(100vw - var(--rm-space-4));
+  max-height: calc(100vh - var(--rm-space-4));
   background: var(--rm-surface);
   border: var(--rm-border-width) solid var(--rm-border);
   border-radius: var(--rm-radius);
@@ -247,6 +248,9 @@
 .rm-modal-body {
   padding: var(--rm-space-2);
   font-size: var(--rm-text-body-dialog);
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .rm-modal-footer {

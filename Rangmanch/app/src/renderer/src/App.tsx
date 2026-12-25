@@ -233,12 +233,13 @@ export function App(): JSX.Element {
   }, [refreshRecentAndRecovery, openProjectPath])
 
   useEffect(() => {
-    if (!isDirty || !autoSaveEnabled) return
+    const filePath = useProjectStore.getState().filePath
+    if (!isDirty || !autoSaveEnabled || !filePath) return
     const timer = window.setTimeout(() => {
-      void triggerAutosave()
+      void saveCurrentProject(false)
     }, 2000)
     return () => window.clearTimeout(timer)
-  }, [isDirty, autoSaveEnabled, project, triggerAutosave])
+  }, [isDirty, autoSaveEnabled, project, saveCurrentProject])
 
   useEffect(() => {
     if (!mixerRef.current) {

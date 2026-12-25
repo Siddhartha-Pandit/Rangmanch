@@ -237,13 +237,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   refreshRecentAndRecovery: async () => {
     const bridge = getBridge()
     if (!bridge) return
-    const [recent, autosaves] = await Promise.all([
-      bridge.getRecentProjects(),
-      bridge.listAutosaves()
-    ])
+    const recent = await bridge.getRecentProjects()
     set({
       recentProjects: recent,
-      pendingRecovery: autosaves[0] ?? null
+      pendingRecovery: null
     })
   },
 

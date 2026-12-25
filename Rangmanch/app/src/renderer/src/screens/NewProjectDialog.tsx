@@ -1,5 +1,6 @@
-import { Lock, Unlock } from 'lucide-react'
+import { FolderOpen, Lock, Unlock } from 'lucide-react'
 import { useState, type JSX } from 'react'
+import type { RangmanchBridge } from '../../../preload/index'
 import {
   BACKGROUND_PRESETS,
   FPS_PRESETS,
@@ -23,6 +24,7 @@ export function NewProjectDialog({ open, onClose }: NewProjectDialogProps): JSX.
   const createProject = useProjectStore((s) => s.createProject)
 
   const [name, setName] = useState('')
+  const [savePath, setSavePath] = useState('')
   const [selectedPresetId, setSelectedPresetId] = useState<string>('16:9')
   const [widthInput, setWidthInput] = useState('1920')
   const [heightInput, setHeightInput] = useState('1080')
@@ -79,17 +81,42 @@ export function NewProjectDialog({ open, onClose }: NewProjectDialogProps): JSX.
     }
   }
 
-  const handleCreate = (): void => {
+  const handleChooseSavePath = async (): Promise<void> => {
+    const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
+    if (!bridge?.chooseSavePath) return
+    const res = await bridge.chooseSavePath(name.trim() || 'Untitled')
+    if (!res.canceled && res.filePath) {
+      setSavePath(res.filePath)
+    }
+  }
+
+  const handleCreate = async (): Promise<void> => {
     if (hasErrors) {
       return
     }
-    createProject({
+    const proj = createProject({
       name: name.trim() || 'Untitled',
       width: parsedWidth,
       height: parsedHeight,
       fps: parsedFps,
       background
     })
+    const trimmedPath = savePath.trim()
+    if (trimmedPath) {
+      const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
+      if (bridge?.saveProject) {
+        const res = await bridge.saveProject(proj, trimmedPath, false)
+        if (res.ok) {
+          useProjectStore.setState({
+            filePath: res.filePath,
+            isDirty: false,
+            lastSavedAt: new Date().toISOString(),
+            recentProjects: res.recent,
+            statusError: null
+          })
+        }
+      }
+    }
     onClose()
   }
 
@@ -107,7 +134,7 @@ export function NewProjectDialog({ open, onClose }: NewProjectDialogProps): JSX.
             variant="primary"
             data-testid="create-project-btn"
             disabled={hasErrors}
-            onClick={handleCreate}
+            onClick={() => void handleCreate()}
           >
             Create
           </Button>
@@ -122,6 +149,24 @@ export function NewProjectDialog({ open, onClose }: NewProjectDialogProps): JSX.
           onChange={(e) => setName(e.target.value)}
           data-testid="project-name-input"
         />
+
+        <div className="rm-size-row" style={{ alignItems: 'flex-end' }}>
+          <Input
+            label="Save location"
+            placeholder="Choose .rgm path (optional)"
+            value={savePath}
+            onChange={(e) => setSavePath(e.target.value)}
+            data-testid="project-save-path-input"
+          />
+          <Button
+            variant="secondary"
+            data-testid="choose-save-path-btn"
+            onClick={() => void handleChooseSavePath()}
+          >
+            <FolderOpen size={16} />
+            Browse
+          </Button>
+        </div>
 
         <div className="rm-field">
           <span className="rm-field-label">Size presets</span>
