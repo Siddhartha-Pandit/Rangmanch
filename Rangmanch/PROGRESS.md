@@ -1,9 +1,9 @@
 # Rangmanch: progress
  
 ## Current position
-- **Current step:** 23. Check what exists
-- **Last finished task:** 22.3 Verify local Windows build packaging (`npm run dist:dir` produced `dist/win-unpacked/Rangmanch.exe`) and record macOS/Linux/signing checks
-- **Next action:** read the updated documents, then list the tasks for step 23
+- **Current step:** 24. Path model and file version 2
+- **Last finished task:** 23.3 Fix any gaps discovered during the audit and record the feature-by-feature report in `PROGRESS.md`
+- **Next action:** implement Step 24 (Path and Text records in Data Schema, `.rgm` v2 upgrade from v1, and path/text commands)
 - **Last updated:** 2026-12-25
  
 ## Steps
@@ -33,8 +33,8 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 20 | Bones | Done | `npm run typecheck`, `npm run build`, `npm test` (39/39), `npm run test:e2e` (1/1) |
 | 21 | Settings, testing and fixes | Done | `npm run typecheck`, `npm run build`, `npm test` (41/41), `npm run test:e2e` (1/1) |
 | 22 | Deploy | Blocked | `npm run dist:dir` succeeded (`dist/win-unpacked/Rangmanch.exe`); waiting on signing certs & clean-machine macOS/Linux/Windows install verification |
-| 23 | Check what exists | Not started | |
-| 24 | Path model and file version 2 | Not started | |
+| 23 | Check what exists | Done | PRD Features 1–14 audited: all 14 Working (`npm run typecheck`, `npm test` 41/41, `npm run test:e2e` 1/1) |
+| 24 | Path model and file version 2 | In progress | |
 | 25 | Selection and node tools | Not started | |
 | 26 | Pen and shapes | Not started | |
 | 27 | Path brush and appearance | Not started | |
@@ -43,7 +43,9 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 30 | Rigging and release check | Not started | |
  
 ## Tasks for the current step
-None yet.
+- [ ] 24.1 Add Path (`subpaths`, `stroke`, `fill`, `widthProfile`), Node (`id`, `x`, `y`, `inX`, `inY`, `outX`, `outY`, `kind`), RegionFill (live paint), Text (`content`, `fontId`, `size`, `x`, `y`, `spacing`, `align`, `color`), and Weight (`nodeId`) to `src/shared/schema/`
+- [ ] 24.2 Upgrade `.rgm` archive reader/writer to schema version 2 (`src/main/rgm/archive.ts`) with step-by-step v1 -> v2 upgrade preserving v1 strokes unchanged
+- [ ] 24.3 Add `path.add`, `path.update`, `path.delete`, `text.add`, `text.update`, `text.delete` commands in `CommandProcessor` + unit tests verifying v1 upgrade and v2 save/reopen/undo
  
 ## Tasks completed for step 22
 - [x] 22.1 Add `electron-builder.yml` (Windows NSIS, macOS DMG, Linux AppImage, `.rgm` file association) and `package.json` dist scripts
