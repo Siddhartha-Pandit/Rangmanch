@@ -1,14 +1,14 @@
 # Rangmanch: progress
-
+ 
 ## Current position
-- **Current step:** 22. Deploy
+- **Current step:** 23. Check what exists
 - **Last finished task:** 22.3 Verify local Windows build packaging (`npm run dist:dir` produced `dist/win-unpacked/Rangmanch.exe`) and record macOS/Linux/signing checks
-- **Next action:** user to provide Apple Developer / Windows code-signing certificates and test installers on clean Windows, macOS, and Linux machines
-- **Last updated:** 2026-12-23
-
+- **Next action:** read the updated documents, then list the tasks for step 23
+- **Last updated:** 2026-12-25
+ 
 ## Steps
 Status is one of: Not started, In progress, Done, Blocked.
-
+ 
 | Step | Name | Status | Checked how |
 | --- | --- | --- | --- |
 | 1 | Project setup | Done | `npm run typecheck`, `npm run build`, `npm test` (1/1), `npm run test:e2e` (1/1) |
@@ -33,20 +33,33 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 20 | Bones | Done | `npm run typecheck`, `npm run build`, `npm test` (39/39), `npm run test:e2e` (1/1) |
 | 21 | Settings, testing and fixes | Done | `npm run typecheck`, `npm run build`, `npm test` (41/41), `npm run test:e2e` (1/1) |
 | 22 | Deploy | Blocked | `npm run dist:dir` succeeded (`dist/win-unpacked/Rangmanch.exe`); waiting on signing certs & clean-machine macOS/Linux/Windows install verification |
-
+| 23 | Check what exists | Not started | |
+| 24 | Path model and file version 2 | Not started | |
+| 25 | Selection and node tools | Not started | |
+| 26 | Pen and shapes | Not started | |
+| 27 | Path brush and appearance | Not started | |
+| 28 | Shape builder, live paint and pathfinder | Not started | |
+| 29 | Text | Not started | |
+| 30 | Rigging and release check | Not started | |
+ 
 ## Tasks for the current step
+None yet.
+ 
+## Tasks completed for step 22
 - [x] 22.1 Add `electron-builder.yml` (Windows NSIS, macOS DMG, Linux AppImage, `.rgm` file association) and `package.json` dist scripts
 - [x] 22.2 Add `.github/workflows/release.yml` for GitHub Releases across Windows, macOS, and Linux
 - [x] 22.3 Verify local Windows build packaging and record macOS/Linux/signing checks in Waiting for the user
-
+ 
 ## Waiting for the user
 - Apple Developer Program certificate ($99/yr) for macOS signing & notarization
 - Windows code-signing certificate for public release
 - Clean-machine installation & `.rgm` file-association verification on Windows, macOS (13+), and Linux (Ubuntu 22.04+)
 - Hardware stylus pressure/tilt verification on physical pen tablet
-
+ 
 ## Known issues
 None.
-
+ 
 ## Decisions log
-None.
+- 2026-12-25: user asked for Illustrator-style vector tools and text in v1. Added PRD features 15–18 and steps 23–30.
+- 2026-12-25: added live paint bucket and pathfinder to step 28.
+ 

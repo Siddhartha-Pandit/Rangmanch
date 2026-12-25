@@ -1,11 +1,11 @@
 # App Flow: Rangmanch
-
+ 
 Dec 23, 2026 · @sid
-
+ 
 Rangmanch opens straight to a Start screen and then the Studio, with no website landing page, sign up or login.
-
+ 
 ## Pages
-
+ 
 | Page | Type | What is on it |
 | --- | --- | --- |
 | Start | Screen (replaces landing and dashboard) | New, Open, recent projects, Settings |
@@ -20,13 +20,13 @@ Rangmanch opens straight to a Start screen and then the Studio, with no website 
 | Settings | Dialog | Theme, shortcuts, AI connection |
 | AI activity | Panel | Connection, current action, pause, stop, undo |
 | Recovery | Dialog | Restore or discard an autosave |
-
+ 
 **Sign up / Login:** none.
-
+ 
 ## User journey
-
+ 
 ### Make a first animation
-
+ 
 1. User opens the app and lands on **Start**.
 2. Clicks **New project**, enters name, fps and size, then clicks **Create**.
 3. Lands in **Studio** with one drawing layer and one frame.
@@ -35,35 +35,35 @@ Rangmanch opens straight to a Start screen and then the Studio, with no website 
 6. Imports audio, then drags its ends on the timeline.
 7. Clicks **Play** to check.
 8. Clicks **Export**, picks MP4, and gets a video with sound.
-
+ 
 ### Rig and move a character
-
+ 
 1. Draws the character, with body parts on separate layers.
 2. Clicks **Manch**, then **Add bone**, and draws the joints.
 3. Checks the weights and fixes them with **Paint weights**.
 4. Poses the character at frame 1 and clicks **Add keyframe**.
 5. Moves to a later frame, poses again, and adds another keyframe.
 6. Clicks **Play** and sees the movement.
-
+ 
 ### Work with AI
-
+ 
 1. Opens **Settings** and turns on **AI connection**.
 2. Copies the address and token into the AI client.
 3. Clicks **Allow** when the app asks about the connection.
 4. Asks the AI to draw or animate something.
 5. Watches it work on a new layer, and can **Pause**, **Stop** or **Undo**.
 6. Edits the result by hand.
-
+ 
 ### Return to a project
-
+ 
 1. Double-clicks a `.rgm` file, or picks it on **Start**.
 2. If a newer autosave exists, chooses **Restore** or **Discard**.
 3. Continues in **Studio**.
-
+ 
 ## Button and action map
-
+ 
 ### Start, New project and Recovery
-
+ 
 | Page | Element | On click | Next page / result |
 | --- | --- | --- | --- |
 | Start | New project | Opens form | New project |
@@ -77,9 +77,9 @@ Rangmanch opens straight to a Start screen and then the Studio, with no website 
 | New project | Cancel | Closes | Start |
 | Recovery | Restore | Loads autosave | Studio |
 | Recovery | Discard | Deletes autosave after confirmation | Studio with saved file |
-
+ 
 ### Studio top bar
-
+ 
 | Page | Element | On click | Next page / result |
 | --- | --- | --- | --- |
 | Studio | Home | Asks to save if changed | Start |
@@ -90,9 +90,9 @@ Rangmanch opens straight to a Start screen and then the Studio, with no website 
 | Studio | Export | Opens dialog | Export |
 | Studio | Manch | Switches mode | Manch |
 | Studio | AI status | Opens panel | AI activity |
-
+ 
 ### Tools and color
-
+ 
 | Page | Element | On click | Next page / result |
 | --- | --- | --- | --- |
 | Studio | Brush | Selects brush; second click opens list | Brush library |
@@ -107,9 +107,28 @@ Rangmanch opens straight to a Start screen and then the Studio, with no website 
 | Color picker | Wheel or value box | Sets color | All formats update |
 | Color picker | Eyedropper | Picks from canvas | Color set |
 | Color picker | Save swatch | Stores color | Swatch list |
-
+ 
+### Vector tools
+ 
+| Page | Element | On click | Next page / result |
+| --- | --- | --- | --- |
+| Studio | Selection arrow | Selects objects | Transform box |
+| Studio | Node tool | Selects a path | Nodes and handles shown |
+| Studio | Add node, Delete node, Delete segment | Edits selected nodes | Path redraws |
+| Studio | Break, Join, Corner, Smooth | Edits selected nodes | Path redraws |
+| Studio | Pen | Click or drag places nodes | New path |
+| Studio | Brush | Draws freehand | Editable path |
+| Studio | Smoothing | Sets node reduction | Applies to new paths |
+| Studio | Rectangle, Ellipse, Polygon | Drag to draw | New shape |
+| Studio | Shape builder | Click, drag or Alt-click an area | Fill, merge or delete |
+| Studio | Live paint bucket | Click an enclosed area | Area colored, paths unchanged |
+| Right panel | Unite, Subtract, Intersect, Exclude, Divide | Combines selected shapes | New paths |
+| Studio | Text | Click and type | Text object |
+| Studio | Convert to paths | Turns text into shapes | Node editing |
+| Right panel | Brush style, thickness, color, fill, ends | Restyles selection | Canvas updates |
+ 
 ### Layers
-
+ 
 | Page | Element | On click | Next page / result |
 | --- | --- | --- | --- |
 | Layers | Add / Import | New layer | Top of list |
@@ -119,9 +138,9 @@ Rangmanch opens straight to a Start screen and then the Studio, with no website 
 | Layers | Drag | Reorders | Canvas updates |
 | Layers | Hide, Lock, Clip | Toggles | Icon changes |
 | Layers | Opacity, Blend mode | Changes look | Canvas updates |
-
+ 
 ### Timeline
-
+ 
 | Page | Element | On click | Next page / result |
 | --- | --- | --- | --- |
 | Timeline | Play / Pause, Loop | Controls playback | Canvas animates |
@@ -135,9 +154,9 @@ Rangmanch opens straight to a Start screen and then the Studio, with no website 
 | Timeline | Trim, Split, Move, Volume, Fade | Edits audio or video | Track updates |
 | Timeline | Record audio | Asks for microphone, records | New audio layer |
 | Timeline | Camera | Selects camera track | Camera frame shown |
-
+ 
 ### Manch, Export, Settings and AI
-
+ 
 | Page | Element | On click | Next page / result |
 | --- | --- | --- | --- |
 | Manch | Add bone | Draws joint | Bone tree updates |
@@ -157,9 +176,9 @@ Rangmanch opens straight to a Start screen and then the Studio, with no website 
 | AI activity | Pause / Resume, Stop | Controls AI work | Status updates |
 | AI activity | Undo AI actions | Reverts AI changes | Canvas updates |
 | AI activity | Disconnect | Ends connection | Status: off |
-
+ 
 ## Error and empty states
-
+ 
 | Situation | What the user sees |
 | --- | --- |
 | Wrong password | Not used. A wrong AI token is refused and listed in AI activity |
@@ -175,3 +194,4 @@ Rangmanch opens straight to a Start screen and then the Studio, with no website 
 | Microphone denied | Explains how to allow it in system settings |
 | Invalid AI command | Error returned to the AI; nothing changes |
 | App crashed | Recovery dialog at next start |
+ 
