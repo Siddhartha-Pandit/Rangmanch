@@ -200,18 +200,49 @@ test('Start screen, New project presets, and Studio shell in light and dark them
         await window.getByTestId('tool-pen').click()
         const penCanvasBox = await window.getByTestId('studio-canvas').boundingBox()
         if (penCanvasBox) {
+          // Shape 1
           await window.mouse.click(penCanvasBox.x + 80, penCanvasBox.y + 80)
           await window.mouse.move(penCanvasBox.x + 160, penCanvasBox.y + 120)
           await expect(window.getByTestId('pen-preview-line')).toBeVisible()
           await window.mouse.click(penCanvasBox.x + 160, penCanvasBox.y + 120)
           await window.keyboard.press('Enter')
+
+          // Shape 2
+          await window.mouse.click(penCanvasBox.x + 220, penCanvasBox.y + 80)
+          await window.mouse.click(penCanvasBox.x + 280, penCanvasBox.y + 120)
+          await window.keyboard.press('Enter')
         }
-        // Arrow tool transform box & right-click context menu
+        // Arrow tool: Shift+click multi-select, Ctrl+click toggle (no context menu), click again for rotate cross
         await window.getByTestId('tool-arrow').click()
         await expect(window.getByTestId('arrow-transform-box')).toBeVisible()
+        const arrowCanvasBox = await window.getByTestId('studio-canvas').boundingBox()
+        const singleBox = await window.getByTestId('arrow-transform-box').boundingBox()
+        if (arrowCanvasBox && singleBox) {
+          // Shift+click shape 1 -> combined box widens
+          await window.keyboard.down('Shift')
+          await window.mouse.click(arrowCanvasBox.x + 120, arrowCanvasBox.y + 100)
+          await window.keyboard.up('Shift')
+          const multiBox = await window.getByTestId('arrow-transform-box').boundingBox()
+          expect((multiBox?.width ?? 0) > singleBox.width).toBe(true)
+
+          // Ctrl+click shape 1 -> removes it and does NOT open context menu
+          await window.keyboard.down('Control')
+          await window.mouse.click(arrowCanvasBox.x + 120, arrowCanvasBox.y + 100)
+          await window.keyboard.up('Control')
+          await expect(window.getByTestId('canvas-context-menu')).not.toBeVisible()
+
+          // Click selected shape 2 again -> switches to rotate mode with rotation-center-cross
+          const shape2ClickX = singleBox.x + singleBox.width * 0.25
+          const shape2ClickY = singleBox.y + singleBox.height * 0.25
+          await window.mouse.click(shape2ClickX, shape2ClickY)
+          await expect(window.getByTestId('rotation-center-cross')).toBeVisible()
+          // Click once more -> back to scale handles
+          await window.mouse.click(shape2ClickX, shape2ClickY)
+          await expect(window.getByTestId('rotation-center-cross')).not.toBeVisible()
+        }
         await window.keyboard.press('ArrowRight')
-        if (penCanvasBox) {
-          await window.mouse.click(penCanvasBox.x + 80, penCanvasBox.y + 80, { button: 'right' })
+        if (singleBox) {
+          await window.mouse.click(singleBox.x + singleBox.width / 2, singleBox.y + singleBox.height / 2, { button: 'right' })
           await expect(window.getByTestId('canvas-context-menu')).toBeVisible()
           await window.keyboard.press('Escape')
         }

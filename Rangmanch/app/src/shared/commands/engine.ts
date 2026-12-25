@@ -2842,6 +2842,73 @@ export class CommandProcessor {
           }
         }
       }
+
+      case 'path.setRotationCenter': {
+        const nextPaths = { ...current.paths }
+        const hasPoint =
+          command.payload.x !== null &&
+          command.payload.x !== undefined &&
+          command.payload.y !== null &&
+          command.payload.y !== undefined
+        for (const id of command.payload.actionIds) {
+          const p = nextPaths[id]
+          if (!p) continue
+          nextPaths[id] = {
+            ...p,
+            rotationCenter: hasPoint
+              ? { x: command.payload.x!, y: command.payload.y! }
+              : null
+          }
+        }
+        return {
+          ok: true,
+          project: { ...current, paths: nextPaths, updatedAt: now }
+        }
+      }
+
+      case 'path.rotateAroundCenter': {
+        const validPaths = command.payload.actionIds
+          .map((id) => ({ id, path: current.paths[id] }))
+          .filter((x): x is { id: string; path: NonNullable<typeof x.path> } => Boolean(x.path))
+        if (validPaths.length === 0) return { ok: false, error: 'Path not found' }
+
+        let pivotX = command.payload.pivotX
+        let pivotY = command.payload.pivotY
+        if (pivotX === undefined || pivotY === undefined) {
+          if (validPaths.length === 1 && validPaths[0]!.path.rotationCenter) {
+            pivotX = validPaths[0]!.path.rotationCenter.x
+            pivotY = validPaths[0]!.path.rotationCenter.y
+          } else {
+            let minX = Infinity
+            let minY = Infinity
+            let maxX = -Infinity
+            let maxY = -Infinity
+            for (const item of validPaths) {
+              const b = getPathBounds(item.path)
+              if (b.minX < minX) minX = b.minX
+              if (b.minY < minY) minY = b.minY
+              if (b.maxX > maxX) maxX = b.maxX
+              if (b.maxY > maxY) maxY = b.maxY
+            }
+            pivotX = (minX + maxX) / 2
+            pivotY = (minY + maxY) / 2
+          }
+        }
+
+        const nextPaths = { ...current.paths }
+        for (const item of validPaths) {
+          if (item.path.locked) continue
+          nextPaths[item.id] = transformPathData(item.path, {
+            rotationDeg: command.payload.rotationDeg,
+            pivotX,
+            pivotY
+          })
+        }
+        return {
+          ok: true,
+          project: { ...current, paths: nextPaths, updatedAt: now }
+        }
+      }
     }
   }
 }

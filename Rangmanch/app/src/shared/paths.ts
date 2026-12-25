@@ -105,24 +105,62 @@ export function getPathBounds(path: PathData): { minX: number; minY: number; max
       if (n.x > maxX) maxX = n.x
       if (n.y > maxY) maxY = n.y
     }
+    const pts = flattenSubpath(sp, path.widthProfile, path.stroke?.ends ?? 'round', 12)
+    for (const p of pts) {
+      if (p.x < minX) minX = p.x
+      if (p.y < minY) minY = p.y
+      if (p.x > maxX) maxX = p.x
+      if (p.y > maxY) maxY = p.y
+    }
   }
   if (!Number.isFinite(minX)) return { minX: 0, minY: 0, maxX: 0, maxY: 0 }
-  return { minX, minY, maxX, maxY }
+  const strokePad = (path.stroke?.size ?? 0) / 2
+  return {
+    minX: minX - strokePad,
+    minY: minY - strokePad,
+    maxX: maxX + strokePad,
+    maxY: maxY + strokePad
+  }
+}
+
+function pointToSegDistSq(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax
+  const dy = by - ay
+  const lenSq = dx * dx + dy * dy
+  if (lenSq < 1e-6) return (px - ax) * (px - ax) + (py - ay) * (py - ay)
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq))
+  const cx = ax + t * dx
+  const cy = ay + t * dy
+  return (px - cx) * (px - cx) + (py - cy) * (py - cy)
 }
 
 export function hitTestPath(path: PathData, x: number, y: number, tolerance = 14): boolean {
-  const tolSq = tolerance * tolerance
+  const effTol = Math.max(tolerance, (path.stroke?.size ?? 0) / 2 + 4)
+  const tolSq = effTol * effTol
   for (const sp of path.subpaths) {
-    const pts = flattenSubpath(sp, [], 'round', 10)
-    for (const p of pts) {
-      const dx = p.x - x
-      const dy = p.y - y
+    const pts = flattenSubpath(sp, [], 'round', 12)
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i]!
+      const dx = a.x - x
+      const dy = a.y - y
       if (dx * dx + dy * dy <= tolSq) return true
+      if (i > 0) {
+        const prev = pts[i - 1]!
+        if (pointToSegDistSq(x, y, prev.x, prev.y, a.x, a.y) <= tolSq) return true
+      }
     }
-  }
-  if (path.fill) {
-    const b = getPathBounds(path)
-    if (x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY) return true
+    if (path.fill && sp.closed && pts.length >= 3) {
+      let inside = false
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const xi = pts[i]!.x
+        const yi = pts[i]!.y
+        const xj = pts[j]!.x
+        const yj = pts[j]!.y
+        const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-12) + xi
+        if (intersect) inside = !inside
+      }
+      if (inside) return true
+    }
   }
   return false
 }
@@ -146,8 +184,15 @@ export function transformPathData(path: PathData, params: VectorTransformParams)
     return [lx * cos - ly * sin, lx * sin + ly * cos]
   }
 
+  let nextRotationCenter = path.rotationCenter
+  if (path.rotationCenter) {
+    const [rcx, rcy] = xformVec(path.rotationCenter.x - px, path.rotationCenter.y - py)
+    nextRotationCenter = { x: px + rcx + dx, y: py + rcy + dy }
+  }
+
   return {
     ...path,
+    rotationCenter: nextRotationCenter,
     subpaths: path.subpaths.map((sp) => ({
       ...sp,
       nodes: sp.nodes.map((n) => {

@@ -131,7 +131,9 @@ const MCP_TOOLS: McpToolDefinition[] = [
     ['path.mergeEndNodes', 'Merge two end nodes into one'],
     ['path.segmentBend', 'Bend a segment between two nodes'],
     ['path.segmentKind', 'Switch a segment between straight and curve'],
-    ['path.segmentDelete', 'Delete a segment between two nodes']
+    ['path.segmentDelete', 'Delete a segment between two nodes'],
+    ['path.setRotationCenter', 'Set or reset the rotation center cross on selected paths'],
+    ['path.rotateAroundCenter', 'Rotate selected paths around their rotation center cross']
   ] as Array<[string, string]>).map(([name, description]) => ({
     name,
     description,

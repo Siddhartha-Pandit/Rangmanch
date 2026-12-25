@@ -127,7 +127,8 @@ export const pathDataSchema = z.object({
   widthProfile: z.array(widthProfileStopSchema).default([]),
   groupId: uuidSchema.nullable().optional(),
   locked: z.boolean().optional(),
-  hidden: z.boolean().optional()
+  hidden: z.boolean().optional(),
+  rotationCenter: z.object({ x: z.number().finite(), y: z.number().finite() }).nullable().optional()
 })
 
 export type PathData = z.infer<typeof pathDataSchema>

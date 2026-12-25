@@ -65,5 +65,6 @@ None.
 - 2026-12-25: user asked for Illustrator-style vector tools and text in v1. Added PRD features 15–18 and steps 23–30.
 - 2026-12-25: added Inkscape-style Pen preview line, 8px node snapping & merging (same-line close / two-line style adoption), start-from-any-node branching/continuing, and Node/Segment/Arrow delete & break rules (`tests/unit/pen-node-rules.test.ts`).
 - 2026-12-25: upgraded Arrow (`V`) & Node (`A`) tools with multi-select/marquee, scale (`Shift` proportional) & rotate handles, `Ctrl+D/C/X/V/G/Shift+G/A`, `Arrow`/`Shift+Arrow` nudging, multi-node move, neighboring **Add node** & double-click insert, segment hover/bend/straight-curve, right-click context menus, MCP tool registration, and unit + E2E tests (`tests/unit/selection-node-pro.test.ts`).
+- 2026-12-25: fixed Bug 1 (Ctrl/Shift multi-select & Mac Ctrl+click context-menu guard), Bug 2 (curve- & stroke-width-aware `getPathBounds` and `hitTestPath`), and added Inkscape-style movable rotation center (`rotationCenter`, `path.setRotationCenter`, `path.rotateAroundCenter`, `Shift+click` reset, `Ctrl` 15° snap, `tests/unit/bugs-and-rotation-center.test.ts`).
 - 2026-12-25: added live paint bucket and pathfinder to step 28.
  

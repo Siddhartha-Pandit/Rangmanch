@@ -768,6 +768,27 @@ export const pathSegmentKindCommandSchema = z.object({
   })
 })
 
+export const pathSetRotationCenterCommandSchema = z.object({
+  type: z.literal('path.setRotationCenter'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionIds: z.array(uuidSchema).min(1),
+    x: z.number().finite().nullable().optional(),
+    y: z.number().finite().nullable().optional()
+  })
+})
+
+export const pathRotateAroundCenterCommandSchema = z.object({
+  type: z.literal('path.rotateAroundCenter'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionIds: z.array(uuidSchema).min(1),
+    rotationDeg: z.number().finite(),
+    pivotX: z.number().finite().optional(),
+    pivotY: z.number().finite().optional()
+  })
+})
+
 export const commandSchema = z.discriminatedUnion('type', [
   addLayerCommandSchema,
   deleteLayerCommandSchema,
@@ -835,7 +856,9 @@ export const commandSchema = z.discriminatedUnion('type', [
   pathNodesMoveCommandSchema,
   pathInsertBetweenSelectedCommandSchema,
   pathSegmentBendCommandSchema,
-  pathSegmentKindCommandSchema
+  pathSegmentKindCommandSchema,
+  pathSetRotationCenterCommandSchema,
+  pathRotateAroundCenterCommandSchema
 ])
 
 export type AppCommand = z.infer<typeof commandSchema>
