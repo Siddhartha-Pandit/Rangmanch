@@ -1448,6 +1448,12 @@ export function StudioShell({
                 activeBrushId={activeBrushId}
                 onSelectBrush={(id) => {
                   onSelectBrush(id)
+                  if (selectedPathId && project.paths[selectedPathId]) {
+                    onCommand({
+                      type: 'path.appearance',
+                      payload: { actionId: selectedPathId, brushId: id }
+                    })
+                  }
                   setRightPanelMode('layers')
                 }}
               />

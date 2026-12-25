@@ -341,11 +341,14 @@ export function StudioCanvas({
             type: 'path.update',
             payload: { actionId: cont.actionId, path: { ...existing, subpaths: nextSubpaths } }
           })
+          onSelectPath?.(cont.actionId)
         }
       } else {
-        onCommand?.({
+        const actionId = globalThis.crypto.randomUUID()
+        const res = onCommand?.({
           type: 'path.add',
           payload: {
+            actionId,
             celId: activeCelId,
             path: {
               subpaths: [{ closed, nodes: [...nodes] }],
@@ -362,6 +365,7 @@ export function StudioCanvas({
             }
           }
         })
+        if (res?.ok) onSelectPath?.(actionId)
       }
       penNodesRef.current = []
       penDragNodeIdxRef.current = null
@@ -370,7 +374,7 @@ export function StudioCanvas({
       setSnapHighlightPos(null)
       setLiveVersion((v) => v + 1)
     },
-    [activeCelId, activeBrushId, brushColor, onCommand, project.paths, toolOpacity, toolSize]
+    [activeCelId, activeBrushId, brushColor, onCommand, onSelectPath, project.paths, toolOpacity, toolSize]
   )
 
   useEffect(() => {
@@ -644,6 +648,28 @@ export function StudioCanvas({
             }
           }
         }
+      }
+      const anyNodeHit = findNearestNodeSnap(
+        visiblePaths.map((v) => ({ actionId: v.actionId, path: v.path })),
+        pt.x,
+        pt.y,
+        hitThreshold
+      )
+      if (anyNodeHit) {
+        onSelectPath?.(anyNodeHit.actionId)
+        onSelectNode?.(anyNodeHit.node.id)
+        onSelectSegment?.(null)
+        e.currentTarget.setPointerCapture(e.pointerId)
+        pathDragRef.current = {
+          kind: 'move-node',
+          pathId: anyNodeHit.actionId,
+          nodeId: anyNodeHit.node.id,
+          part: 'anchor',
+          lastX: pt.x,
+          lastY: pt.y
+        }
+        setIsDrawing(true)
+        return
       }
       const segHit = findNearestSegmentHit(
         visiblePaths.map((v) => ({ actionId: v.actionId, path: v.path })),
