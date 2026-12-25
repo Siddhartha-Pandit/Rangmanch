@@ -10,6 +10,12 @@ import {
   type StrokePoint,
   type Weight
 } from '../schema'
+import {
+  breakSubpathAtNode,
+  insertNodeInSubpath,
+  setNodeKind,
+  transformPathData
+} from '../paths'
 import { computeAutoWeights, wouldCreateBoneCycle } from '../rigging'
 import { splitStrokeBySelection, transformStrokePoints } from '../selection'
 import { commandSchema, type AppCommand } from './types'
@@ -1731,6 +1737,203 @@ export class CommandProcessor {
             },
             actions: nextActions,
             texts: nextTexts,
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.transform': {
+        const path = current.paths[command.payload.actionId]
+        if (!path) return { ok: false, error: 'Path not found' }
+        const transformed = transformPathData(path, {
+          dx: command.payload.dx,
+          dy: command.payload.dy,
+          scaleX: command.payload.scaleX,
+          scaleY: command.payload.scaleY,
+          rotationDeg: command.payload.rotationDeg,
+          flipX: command.payload.flipX,
+          flipY: command.payload.flipY
+        })
+        return {
+          ok: true,
+          project: {
+            ...current,
+            paths: { ...current.paths, [command.payload.actionId]: transformed },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.nodeMove': {
+        const path = current.paths[command.payload.actionId]
+        if (!path) return { ok: false, error: 'Path not found' }
+        let found = false
+        const nextSubpaths = path.subpaths.map((sp) => ({
+          ...sp,
+          nodes: sp.nodes.map((n) => {
+            if (n.id !== command.payload.nodeId) return n
+            found = true
+            return {
+              ...n,
+              x: command.payload.x ?? n.x,
+              y: command.payload.y ?? n.y,
+              inX: command.payload.inX ?? n.inX,
+              inY: command.payload.inY ?? n.inY,
+              outX: command.payload.outX ?? n.outX,
+              outY: command.payload.outY ?? n.outY
+            }
+          })
+        }))
+        if (!found) return { ok: false, error: 'Node not found' }
+        return {
+          ok: true,
+          project: {
+            ...current,
+            paths: { ...current.paths, [command.payload.actionId]: { ...path, subpaths: nextSubpaths } },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.nodeInsert': {
+        const path = current.paths[command.payload.actionId]
+        if (!path) return { ok: false, error: 'Path not found' }
+        const sp = path.subpaths[command.payload.subpathIndex]
+        if (!sp) return { ok: false, error: 'Subpath not found' }
+        const updatedSp = insertNodeInSubpath(
+          sp,
+          command.payload.segmentIndex,
+          command.payload.t,
+          (command.payload.newNodeId ?? newId()) as `${string}-${string}-${string}-${string}-${string}`
+        )
+        const nextSubpaths = [...path.subpaths]
+        nextSubpaths[command.payload.subpathIndex] = updatedSp
+        return {
+          ok: true,
+          project: {
+            ...current,
+            paths: { ...current.paths, [command.payload.actionId]: { ...path, subpaths: nextSubpaths } },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.nodeDelete': {
+        const cel = current.cels[command.payload.celId]
+        const path = current.paths[command.payload.actionId]
+        if (!cel || !path) return { ok: false, error: 'Path or cel not found' }
+        const nextSubpaths = path.subpaths
+          .map((sp) => ({
+            ...sp,
+            nodes: sp.nodes.filter((n) => n.id !== command.payload.nodeId)
+          }))
+          .filter((sp) => sp.nodes.length >= 2)
+
+        // PRD: a path keeps at least two nodes, otherwise it is removed
+        if (nextSubpaths.length === 0) {
+          const nextActions = { ...current.actions }
+          delete nextActions[command.payload.actionId]
+          const nextPaths = { ...current.paths }
+          delete nextPaths[command.payload.actionId]
+          return {
+            ok: true,
+            project: {
+              ...current,
+              cels: {
+                ...current.cels,
+                [cel.id]: {
+                  ...cel,
+                  actionIds: cel.actionIds.filter((id) => id !== command.payload.actionId)
+                }
+              },
+              actions: nextActions,
+              paths: nextPaths,
+              updatedAt: now
+            }
+          }
+        }
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            paths: { ...current.paths, [command.payload.actionId]: { ...path, subpaths: nextSubpaths } },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.nodeKind': {
+        const path = current.paths[command.payload.actionId]
+        if (!path) return { ok: false, error: 'Path not found' }
+        const nextSubpaths = path.subpaths.map((sp) => ({
+          ...sp,
+          nodes: sp.nodes.map((n) =>
+            n.id === command.payload.nodeId ? setNodeKind(n, command.payload.kind) : n
+          )
+        }))
+        return {
+          ok: true,
+          project: {
+            ...current,
+            paths: { ...current.paths, [command.payload.actionId]: { ...path, subpaths: nextSubpaths } },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.break': {
+        const path = current.paths[command.payload.actionId]
+        if (!path) return { ok: false, error: 'Path not found' }
+        const nextSubpaths = path.subpaths.flatMap((sp) =>
+          breakSubpathAtNode(sp, command.payload.nodeId)
+        )
+        return {
+          ok: true,
+          project: {
+            ...current,
+            paths: { ...current.paths, [command.payload.actionId]: { ...path, subpaths: nextSubpaths } },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.join': {
+        const cel = current.cels[command.payload.celId]
+        const pathA = current.paths[command.payload.actionIdA]
+        const pathB = current.paths[command.payload.actionIdB]
+        if (!cel || !pathA || !pathB) {
+          return { ok: false, error: 'Paths or cel not found' }
+        }
+        const spA = pathA.subpaths[0]
+        const spB = pathB.subpaths[0]
+        if (!spA || !spB) return { ok: false, error: 'Empty subpath' }
+
+        const joined = {
+          closed: false,
+          nodes: [...spA.nodes, ...spB.nodes]
+        }
+        const nextActions = { ...current.actions }
+        delete nextActions[command.payload.actionIdB]
+        const nextPaths = {
+          ...current.paths,
+          [command.payload.actionIdA]: { ...pathA, subpaths: [joined] }
+        }
+        delete nextPaths[command.payload.actionIdB]
+
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: {
+              ...current.cels,
+              [cel.id]: {
+                ...cel,
+                actionIds: cel.actionIds.filter((id) => id !== command.payload.actionIdB)
+              }
+            },
+            actions: nextActions,
+            paths: nextPaths,
             updatedAt: now
           }
         }

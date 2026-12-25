@@ -454,6 +454,87 @@ export const textDeleteCommandSchema = z.object({
   })
 })
 
+export const pathTransformCommandSchema = z.object({
+  type: z.literal('path.transform'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionId: uuidSchema,
+    dx: z.number().finite().default(0),
+    dy: z.number().finite().default(0),
+    scaleX: z.number().finite().positive().default(1),
+    scaleY: z.number().finite().positive().default(1),
+    rotationDeg: z.number().finite().default(0),
+    flipX: z.boolean().default(false),
+    flipY: z.boolean().default(false)
+  })
+})
+
+export const pathNodeMoveCommandSchema = z.object({
+  type: z.literal('path.nodeMove'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionId: uuidSchema,
+    nodeId: uuidSchema,
+    x: z.number().finite().optional(),
+    y: z.number().finite().optional(),
+    inX: z.number().finite().optional(),
+    inY: z.number().finite().optional(),
+    outX: z.number().finite().optional(),
+    outY: z.number().finite().optional()
+  })
+})
+
+export const pathNodeInsertCommandSchema = z.object({
+  type: z.literal('path.nodeInsert'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionId: uuidSchema,
+    subpathIndex: z.number().int().min(0).default(0),
+    segmentIndex: z.number().int().min(0),
+    t: z.number().min(0.05).max(0.95).default(0.5),
+    newNodeId: uuidSchema.optional()
+  })
+})
+
+export const pathNodeDeleteCommandSchema = z.object({
+  type: z.literal('path.nodeDelete'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    actionId: uuidSchema,
+    nodeId: uuidSchema
+  })
+})
+
+export const pathNodeKindCommandSchema = z.object({
+  type: z.literal('path.nodeKind'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionId: uuidSchema,
+    nodeId: uuidSchema,
+    kind: z.enum(['corner', 'smooth'])
+  })
+})
+
+export const pathBreakCommandSchema = z.object({
+  type: z.literal('path.break'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionId: uuidSchema,
+    nodeId: uuidSchema
+  })
+})
+
+export const pathJoinCommandSchema = z.object({
+  type: z.literal('path.join'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    actionIdA: uuidSchema,
+    actionIdB: uuidSchema
+  })
+})
+
 export const commandSchema = z.discriminatedUnion('type', [
   addLayerCommandSchema,
   deleteLayerCommandSchema,
@@ -493,7 +574,14 @@ export const commandSchema = z.discriminatedUnion('type', [
   pathDeleteCommandSchema,
   textAddCommandSchema,
   textUpdateCommandSchema,
-  textDeleteCommandSchema
+  textDeleteCommandSchema,
+  pathTransformCommandSchema,
+  pathNodeMoveCommandSchema,
+  pathNodeInsertCommandSchema,
+  pathNodeDeleteCommandSchema,
+  pathNodeKindCommandSchema,
+  pathBreakCommandSchema,
+  pathJoinCommandSchema
 ])
 
 export type AppCommand = z.infer<typeof commandSchema>

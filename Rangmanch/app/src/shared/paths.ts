@@ -1,0 +1,264 @@
+import type { PathData, PathNode, StrokePoint, Subpath } from './schema'
+import type { VectorTransformParams } from './selection'
+
+export function evalCubicBezier(p0: number, p1: number, p2: number, p3: number, t: number): number {
+  const mt = 1 - t
+  return mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3
+}
+
+export function evaluateWidthProfile(
+  profile: Array<{ t: number; factor: number }>,
+  t: number
+): number {
+  if (profile.length === 0) return 1
+  if (profile.length === 1) return profile[0]!.factor
+  const sorted = [...profile].sort((a, b) => a.t - b.t)
+  const clamped = Math.max(0, Math.min(1, t))
+  if (clamped <= sorted[0]!.t) return sorted[0]!.factor
+  const last = sorted[sorted.length - 1]!
+  if (clamped >= last.t) return last.factor
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const a = sorted[i]!
+    const b = sorted[i + 1]!
+    if (clamped >= a.t && clamped <= b.t) {
+      const span = Math.max(1e-6, b.t - a.t)
+      const u = (clamped - a.t) / span
+      return a.factor * (1 - u) + b.factor * u
+    }
+  }
+  return 1
+}
+
+export function flattenSubpath(
+  subpath: Subpath,
+  widthProfile: Array<{ t: number; factor: number }> = [],
+  ends: 'round' | 'butt' | 'tapered' = 'round',
+  segmentsPerCurve = 14
+): StrokePoint[] {
+  const nodes = subpath.nodes
+  if (nodes.length < 2) return []
+
+  const segCount = subpath.closed ? nodes.length : nodes.length - 1
+  const totalSamples = segCount * segmentsPerCurve
+  const result: StrokePoint[] = []
+
+  for (let s = 0; s < segCount; s++) {
+    const n0 = nodes[s]!
+    const n1 = nodes[(s + 1) % nodes.length]!
+    const cp1x = n0.x + n0.outX
+    const cp1y = n0.y + n0.outY
+    const cp2x = n1.x + n1.inX
+    const cp2y = n1.y + n1.inY
+
+    const startStep = s === 0 ? 0 : 1
+    for (let k = startStep; k <= segmentsPerCurve; k++) {
+      const t = k / segmentsPerCurve
+      const globalT = (s * segmentsPerCurve + k) / Math.max(1, totalSamples)
+      let pressure = evaluateWidthProfile(widthProfile, globalT)
+      if (ends === 'tapered') {
+        const taper = Math.min(globalT * 5, (1 - globalT) * 5, 1)
+        pressure *= Math.max(0.15, taper)
+      }
+      result.push({
+        x: evalCubicBezier(n0.x, cp1x, cp2x, n1.x, t),
+        y: evalCubicBezier(n0.y, cp1y, cp2y, n1.y, t),
+        pressure: Math.max(0.1, Math.min(1, pressure)),
+        tiltX: 0,
+        tiltY: 0,
+        time: globalT * 100
+      })
+    }
+  }
+  return result
+}
+
+export function subpathToSvgD(subpath: Subpath): string {
+  const nodes = subpath.nodes
+  if (nodes.length < 2) return ''
+  const parts: string[] = [`M ${nodes[0]!.x.toFixed(2)} ${nodes[0]!.y.toFixed(2)}`]
+  const segCount = subpath.closed ? nodes.length : nodes.length - 1
+
+  for (let s = 0; s < segCount; s++) {
+    const n0 = nodes[s]!
+    const n1 = nodes[(s + 1) % nodes.length]!
+    parts.push(
+      `C ${(n0.x + n0.outX).toFixed(2)} ${(n0.y + n0.outY).toFixed(2)}, ${(n1.x + n1.inX).toFixed(2)} ${(n1.y + n1.inY).toFixed(2)}, ${n1.x.toFixed(2)} ${n1.y.toFixed(2)}`
+    )
+  }
+  if (subpath.closed) parts.push('Z')
+  return parts.join(' ')
+}
+
+export function pathToSvgD(path: PathData): string {
+  return path.subpaths.map(subpathToSvgD).filter(Boolean).join(' ')
+}
+
+export function getPathBounds(path: PathData): { minX: number; minY: number; maxX: number; maxY: number } {
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const sp of path.subpaths) {
+    for (const n of sp.nodes) {
+      if (n.x < minX) minX = n.x
+      if (n.y < minY) minY = n.y
+      if (n.x > maxX) maxX = n.x
+      if (n.y > maxY) maxY = n.y
+    }
+  }
+  if (!Number.isFinite(minX)) return { minX: 0, minY: 0, maxX: 0, maxY: 0 }
+  return { minX, minY, maxX, maxY }
+}
+
+export function hitTestPath(path: PathData, x: number, y: number, tolerance = 14): boolean {
+  const tolSq = tolerance * tolerance
+  for (const sp of path.subpaths) {
+    const pts = flattenSubpath(sp, [], 'round', 10)
+    for (const p of pts) {
+      const dx = p.x - x
+      const dy = p.y - y
+      if (dx * dx + dy * dy <= tolSq) return true
+    }
+  }
+  if (path.fill) {
+    const b = getPathBounds(path)
+    if (x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY) return true
+  }
+  return false
+}
+
+export function transformPathData(path: PathData, params: VectorTransformParams): PathData {
+  const dx = params.dx ?? 0
+  const dy = params.dy ?? 0
+  const sx = (params.scaleX ?? 1) * (params.flipX ? -1 : 1)
+  const sy = (params.scaleY ?? 1) * (params.flipY ? -1 : 1)
+  const rad = ((params.rotationDeg ?? 0) * Math.PI) / 180
+  const cos = Math.cos(rad)
+  const sin = Math.sin(rad)
+
+  const bounds = getPathBounds(path)
+  const px = params.pivotX ?? (bounds.minX + bounds.maxX) / 2
+  const py = params.pivotY ?? (bounds.minY + bounds.maxY) / 2
+
+  const xformVec = (vx: number, vy: number): [number, number] => {
+    const lx = vx * sx
+    const ly = vy * sy
+    return [lx * cos - ly * sin, lx * sin + ly * cos]
+  }
+
+  return {
+    ...path,
+    subpaths: path.subpaths.map((sp) => ({
+      ...sp,
+      nodes: sp.nodes.map((n) => {
+        const [rx, ry] = xformVec(n.x - px, n.y - py)
+        const [inX, inY] = xformVec(n.inX, n.inY)
+        const [outX, outY] = xformVec(n.outX, n.outY)
+        return {
+          ...n,
+          x: px + rx + dx,
+          y: py + ry + dy,
+          inX,
+          inY,
+          outX,
+          outY
+        }
+      })
+    }))
+  }
+}
+
+export function insertNodeInSubpath(
+  subpath: Subpath,
+  segIndex: number,
+  t = 0.5,
+  newNodeId = globalThis.crypto.randomUUID()
+): Subpath {
+  const nodes = [...subpath.nodes]
+  if (segIndex < 0 || segIndex >= nodes.length) return subpath
+  const nextIdx = (segIndex + 1) % nodes.length
+  const n0 = nodes[segIndex]!
+  const n1 = nodes[nextIdx]!
+
+  const p0x = n0.x
+  const p0y = n0.y
+  const p1x = n0.x + n0.outX
+  const p1y = n0.y + n0.outY
+  const p2x = n1.x + n1.inX
+  const p2y = n1.y + n1.inY
+  const p3x = n1.x
+  const p3y = n1.y
+
+  const lerp = (a: number, b: number): number => a + (b - a) * t
+  const q0x = lerp(p0x, p1x)
+  const q0y = lerp(p0y, p1y)
+  const q1x = lerp(p1x, p2x)
+  const q1y = lerp(p1y, p2y)
+  const q2x = lerp(p2x, p3x)
+  const q2y = lerp(p2y, p3y)
+
+  const r0x = lerp(q0x, q1x)
+  const r0y = lerp(q0y, q1y)
+  const r1x = lerp(q1x, q2x)
+  const r1y = lerp(q1y, q2y)
+
+  const sx = lerp(r0x, r1x)
+  const sy = lerp(r0y, r1y)
+
+  nodes[segIndex] = { ...n0, outX: q0x - n0.x, outY: q0y - n0.y }
+  nodes[nextIdx] = { ...n1, inX: q2x - n1.x, inY: q2y - n1.y }
+  const inserted: PathNode = {
+    id: newNodeId,
+    x: sx,
+    y: sy,
+    inX: r0x - sx,
+    inY: r0y - sy,
+    outX: r1x - sx,
+    outY: r1y - sy,
+    kind: 'smooth'
+  }
+  nodes.splice(segIndex + 1, 0, inserted)
+  return { ...subpath, nodes }
+}
+
+export function setNodeKind(node: PathNode, kind: 'corner' | 'smooth'): PathNode {
+  if (kind === 'corner') {
+    return { ...node, kind: 'corner' }
+  }
+  const outLen = Math.hypot(node.outX, node.outY)
+  const inLen = Math.hypot(node.inX, node.inY)
+  if (outLen > 0.01) {
+    const scale = (inLen > 0.01 ? inLen : outLen) / outLen
+    return {
+      ...node,
+      kind: 'smooth',
+      inX: -node.outX * scale,
+      inY: -node.outY * scale
+    }
+  }
+  if (inLen > 0.01) {
+    return {
+      ...node,
+      kind: 'smooth',
+      outX: -node.inX,
+      outY: -node.inY
+    }
+  }
+  return { ...node, kind: 'smooth', inX: -20, inY: 0, outX: 20, outY: 0 }
+}
+
+export function breakSubpathAtNode(subpath: Subpath, nodeId: string): Subpath[] {
+  const idx = subpath.nodes.findIndex((n) => n.id === nodeId)
+  if (idx === -1) return [subpath]
+  if (subpath.closed) {
+    const rotated = [...subpath.nodes.slice(idx), ...subpath.nodes.slice(0, idx)]
+    return [{ closed: false, nodes: rotated }]
+  }
+  if (idx === 0 || idx === subpath.nodes.length - 1) return [subpath]
+  const left = subpath.nodes.slice(0, idx + 1)
+  const right = subpath.nodes.slice(idx)
+  const out: Subpath[] = []
+  if (left.length >= 2) out.push({ closed: false, nodes: left })
+  if (right.length >= 2) out.push({ closed: false, nodes: right })
+  return out
+}

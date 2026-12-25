@@ -8,6 +8,8 @@ import {
   Lasso,
   Layers as LayersIcon,
   Maximize2,
+  MousePointer,
+  MousePointer2,
   PaintBucket,
   Palette,
   PanelBottomClose,
@@ -37,7 +39,15 @@ import './StudioShell.css'
 
 import { TimelinePanel } from '../components/TimelinePanel'
 
-export type StudioTool = 'brush' | 'eraser' | 'smudge' | 'fill' | 'selection' | 'eyedropper'
+export type StudioTool =
+  | 'arrow'
+  | 'node'
+  | 'brush'
+  | 'eraser'
+  | 'smudge'
+  | 'fill'
+  | 'selection'
+  | 'eyedropper'
 
 export interface StudioShellProps {
   theme: ThemeMode
@@ -182,6 +192,8 @@ export function StudioShell({
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [manchMode, setManchMode] = useState(false)
   const [selectedBoneId, setSelectedBoneId] = useState<string | null>(null)
+  const [selectedPathId, setSelectedPathId] = useState<string | null>(null)
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
   const [previousColor, setPreviousColor] = useState(brushColor)
   const [timelineOpen, setTimelineOpen] = useState(true)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
@@ -275,6 +287,10 @@ export function StudioShell({
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
         e.preventDefault()
         onRedo()
+      } else if (e.key.toLowerCase() === 'v') {
+        setActiveTool('arrow')
+      } else if (e.key.toLowerCase() === 'a') {
+        setActiveTool('node')
       } else if (e.key.toLowerCase() === 'b') {
         setActiveTool('brush')
       } else if (e.key.toLowerCase() === 'e') {
@@ -370,6 +386,22 @@ export function StudioShell({
       <div className="rm-workspace-row">
         <aside className="rm-tool-rail" data-testid="studio-tool-rail" aria-label="Drawing tools">
           <div className="rm-tool-rail-stack">
+            <ToolButton
+              label="Arrow (Select)"
+              shortcut="V"
+              data-testid="tool-arrow"
+              active={activeTool === 'arrow'}
+              icon={<MousePointer size={20} />}
+              onClick={() => setActiveTool('arrow')}
+            />
+            <ToolButton
+              label="Node tool"
+              shortcut="A"
+              data-testid="tool-node"
+              active={activeTool === 'node'}
+              icon={<MousePointer2 size={20} />}
+              onClick={() => setActiveTool('node')}
+            />
             <ToolButton
               label="Brush"
               shortcut="B"
@@ -540,6 +572,95 @@ export function StudioShell({
                 ) : null}
               </div>
             ) : null}
+            {activeTool === 'arrow' && selectedPathId ? (
+              <div className="rm-topbar-group" role="group" aria-label="Path controls">
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    onCommand({
+                      type: 'path.transform',
+                      payload: { actionId: selectedPathId, flipX: true }
+                    })
+                  }
+                >
+                  Flip H
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    onCommand({
+                      type: 'path.transform',
+                      payload: { actionId: selectedPathId, rotationDeg: 15 }
+                    })
+                  }
+                >
+                  Rotate 15°
+                </Button>
+                {activeCelId ? (
+                  <ToolButton
+                    label="Delete path"
+                    icon={<Trash2 size={18} />}
+                    onClick={() => {
+                      onCommand({
+                        type: 'path.delete',
+                        payload: { celId: activeCelId, actionId: selectedPathId }
+                      })
+                      setSelectedPathId(null)
+                    }}
+                  />
+                ) : null}
+              </div>
+            ) : null}
+            {activeTool === 'node' && selectedPathId && selectedNodeId ? (
+              <div className="rm-topbar-group" role="group" aria-label="Node controls">
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    onCommand({
+                      type: 'path.nodeKind',
+                      payload: { actionId: selectedPathId, nodeId: selectedNodeId, kind: 'smooth' }
+                    })
+                  }
+                >
+                  Smooth
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    onCommand({
+                      type: 'path.nodeKind',
+                      payload: { actionId: selectedPathId, nodeId: selectedNodeId, kind: 'corner' }
+                    })
+                  }
+                >
+                  Corner
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    onCommand({
+                      type: 'path.break',
+                      payload: { actionId: selectedPathId, nodeId: selectedNodeId }
+                    })
+                  }
+                >
+                  Break
+                </Button>
+                {activeCelId ? (
+                  <ToolButton
+                    label="Delete node"
+                    icon={<Trash2 size={18} />}
+                    onClick={() => {
+                      onCommand({
+                        type: 'path.nodeDelete',
+                        payload: { celId: activeCelId, actionId: selectedPathId, nodeId: selectedNodeId }
+                      })
+                      setSelectedNodeId(null)
+                    }}
+                  />
+                ) : null}
+              </div>
+            ) : null}
             <span className="rm-empty-hint rm-tabular" data-testid="studio-stage-info">
               {project.name} · {project.width} × {project.height} ·{' '}
               {Object.keys(project.actions).length} strokes
@@ -585,7 +706,12 @@ export function StudioShell({
               aiIsDrawing={aiIsDrawing}
               manchMode={manchMode}
               selectedBoneId={selectedBoneId}
+              selectedPathId={selectedPathId}
+              selectedNodeId={selectedNodeId}
               onSelectBone={setSelectedBoneId}
+              onSelectPath={setSelectedPathId}
+              onSelectNode={setSelectedNodeId}
+              onCommand={onCommand}
               onChangeSelectionShape={setSelectionShape}
               onCommitStroke={(celId, points) =>
                 onCommitStroke(celId, brushSize, brushOpacity, points)

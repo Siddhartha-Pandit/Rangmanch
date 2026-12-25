@@ -35,17 +35,17 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 22 | Deploy | Blocked | `npm run dist:dir` succeeded (`dist/win-unpacked/Rangmanch.exe`); waiting on signing certs & clean-machine macOS/Linux/Windows install verification |
 | 23 | Check what exists | Done | PRD Features 1–14 audited: all 14 Working (`npm run typecheck`, `npm test` 41/41, `npm run test:e2e` 1/1) |
 | 24 | Path model and file version 2 | Done | `npm run typecheck`, `npm run build`, `npm test` (43/43) |
-| 25 | Selection and node tools | In progress | |
-| 26 | Pen and shapes | Not started | |
+| 25 | Selection and node tools | Done | `npm run typecheck`, `npm run build`, `npm test` (44/44), `npm run test:e2e` (1/1) |
+| 26 | Pen and shapes | In progress | |
 | 27 | Path brush and appearance | Not started | |
 | 28 | Shape builder, live paint and pathfinder | Not started | |
 | 29 | Text | Not started | |
 | 30 | Rigging and release check | Not started | |
  
 ## Tasks for the current step
-- [ ] 25.1 Implement vector path math & node operations (`src/shared/paths.ts`): Bezier flattening, hit-testing, move/scale/rotate/flip paths, drag node/handle/segment, insert node, delete node (remove path if < 2 nodes), break/join paths, corner/smooth toggle
-- [ ] 25.2 Add `path.transform`, `path.nodeMove`, `path.nodeInsert`, `path.nodeDelete`, `path.nodeKind`, `path.break`, `path.join` commands in `CommandProcessor` (usable by mouse and MCP) + unit tests
-- [ ] 25.3 Render editable paths in `StudioCanvas` + add Arrow (`V`) & Node (`A`) tools in `StudioShell` and E2E test
+- [ ] 26.1 Add shape & pen path builders (`createRectPath`, `createEllipsePath`, `createPolygonPath`, `appendPenNode`) in `src/shared/paths.ts`
+- [ ] 26.2 Add `shape.add` command in `CommandProcessor` + MCP tool registration & unit tests
+- [ ] 26.3 Add Pen (`P`), Rectangle, Ellipse, and Polygon tools to `StudioShell` & `StudioCanvas` (click/drag Bezier handles, close/Enter finish, Shift constrain) + E2E test
  
 ## Tasks completed for step 22
 - [x] 22.1 Add `electron-builder.yml` (Windows NSIS, macOS DMG, Linux AppImage, `.rgm` file association) and `package.json` dist scripts

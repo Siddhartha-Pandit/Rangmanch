@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type PointerEvent } from 'react'
 import { evaluateCameraAtFrame, evaluateLayerAtFrame } from '../../../shared/keyframes'
+import { flattenSubpath, getPathBounds, hitTestPath, pathToSvgD } from '../../../shared/paths'
 import { computeWorldBones, deformStrokePoints } from '../../../shared/rigging'
-import type { Project, StrokePoint } from '../../../shared/schema'
+import type { PathData, Project, StrokePoint } from '../../../shared/schema'
 import type { SelectionShape } from '../../../shared/selection'
 import { WebGLCanvas, type RenderStroke } from './WebGLCanvas'
 
@@ -35,7 +36,12 @@ export interface StudioCanvasProps {
   aiIsDrawing?: boolean
   manchMode?: boolean
   selectedBoneId?: string | null
+  selectedPathId?: string | null
+  selectedNodeId?: string | null
   onSelectBone?: (boneId: string) => void
+  onSelectPath?: (pathId: string | null) => void
+  onSelectNode?: (nodeId: string | null) => void
+  onCommand?: (command: unknown) => { ok: boolean; error?: string }
   onChangeSelectionShape: (shape: SelectionShape | null) => void
   onCommitStroke: (celId: string, points: StrokePoint[]) => { ok: boolean; error?: string }
   onCommitErase: (celId: string, points: StrokePoint[]) => { ok: boolean; error?: string }
@@ -93,7 +99,12 @@ export function StudioCanvas({
   aiIsDrawing = false,
   manchMode = false,
   selectedBoneId = null,
+  selectedPathId = null,
+  selectedNodeId = null,
   onSelectBone,
+  onSelectPath,
+  onSelectNode,
+  onCommand,
   onChangeSelectionShape,
   onCommitStroke,
   onCommitErase,
@@ -109,6 +120,11 @@ export function StudioCanvas({
   const selectionStartRef = useRef<{ x: number; y: number } | null>(null)
   const lassoPointsRef = useRef<Array<{ x: number; y: number }>>([])
   const strokeStartMsRef = useRef<number>(0)
+  const pathDragRef = useRef<
+    | { kind: 'move-path'; pathId: string; lastX: number; lastY: number }
+    | { kind: 'move-node'; pathId: string; nodeId: string; part: 'anchor' | 'in' | 'out'; lastX: number; lastY: number }
+    | null
+  >(null)
   const [isDrawing, setIsDrawing] = useState(false)
   const [liveVersion, setLiveVersion] = useState(0)
   const [cursorCanvasPos, setCursorCanvasPos] = useState<{ x: number; y: number } | null>(null)
@@ -141,6 +157,26 @@ export function StudioCanvas({
             points: [],
             fill: action.fill
           })
+          continue
+        }
+        if (action.type === 'path') {
+          const pathData = project.paths?.[actionId]
+          if (pathData && pathData.stroke && pathData.stroke.size > 0) {
+            for (const sp of pathData.subpaths) {
+              const pts = flattenSubpath(sp, pathData.widthProfile, pathData.stroke.ends)
+              if (pts.length >= 2) {
+                result.push({
+                  mode: 'stroke',
+                  brushId: pathData.stroke.brushId,
+                  seed: pathData.stroke.seed,
+                  color: pathData.stroke.color,
+                  size: pathData.stroke.size,
+                  opacity: pathData.stroke.opacity * opacityScale,
+                  points: pts
+                })
+              }
+            }
+          }
           continue
         }
         if (action.type !== 'stroke' && action.type !== 'erase' && action.type !== 'smudge') continue
@@ -204,6 +240,38 @@ export function StudioCanvas({
     }
     return result
   }, [project, currentFrame, onionSkin])
+
+  const visiblePaths = useMemo<Array<{ actionId: string; celId: string; path: PathData }>>(() => {
+    const items: Array<{ actionId: string; celId: string; path: PathData }> = []
+    for (let i = 0; i < project.layerOrder.length; i++) {
+      const layerId = project.layerOrder[i]!
+      const layer = project.layers[layerId]
+      if (!layer || !layer.visible || layer.type !== 'drawing') continue
+      if (currentFrame < layer.startFrame || currentFrame >= layer.startFrame + layer.duration) continue
+      const parentGroup = layer.parentId ? project.layers[layer.parentId] : undefined
+      if (parentGroup && !parentGroup.visible) continue
+      const cel = Object.values(project.cels).find(
+        (c) =>
+          c.layerId === layerId &&
+          currentFrame >= c.startFrame &&
+          currentFrame < c.startFrame + c.holdFrames
+      )
+      if (!cel) continue
+      for (const actionId of cel.actionIds) {
+        const action = project.actions[actionId]
+        const pathData = project.paths?.[actionId]
+        if (action?.type === 'path' && pathData) {
+          items.push({ actionId, celId: cel.id, path: pathData })
+        }
+      }
+    }
+    return items
+  }, [project, currentFrame])
+
+  const selectedPathItem = useMemo(
+    () => visiblePaths.find((item) => item.actionId === selectedPathId) ?? null,
+    [visiblePaths, selectedPathId]
+  )
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -338,6 +406,89 @@ export function StudioCanvas({
       return
     }
 
+    if (activeTool === 'arrow') {
+      const pt = toCanvasPoint(e)
+      for (let i = visiblePaths.length - 1; i >= 0; i--) {
+        const item = visiblePaths[i]!
+        if (hitTestPath(item.path, pt.x, pt.y, 12)) {
+          onSelectPath?.(item.actionId)
+          onSelectNode?.(null)
+          e.currentTarget.setPointerCapture(e.pointerId)
+          pathDragRef.current = { kind: 'move-path', pathId: item.actionId, lastX: pt.x, lastY: pt.y }
+          setIsDrawing(true)
+          return
+        }
+      }
+      onSelectPath?.(null)
+      onSelectNode?.(null)
+      return
+    }
+
+    if (activeTool === 'node') {
+      const pt = toCanvasPoint(e)
+      const hitThreshold = Math.max(10, project.width / 120)
+      if (selectedPathItem) {
+        for (const sp of selectedPathItem.path.subpaths) {
+          for (const node of sp.nodes) {
+            const hasIn = Math.abs(node.inX) > 0.01 || Math.abs(node.inY) > 0.01
+            const hasOut = Math.abs(node.outX) > 0.01 || Math.abs(node.outY) > 0.01
+            if (hasIn && Math.hypot(node.x + node.inX - pt.x, node.y + node.inY - pt.y) <= hitThreshold) {
+              onSelectNode?.(node.id)
+              e.currentTarget.setPointerCapture(e.pointerId)
+              pathDragRef.current = {
+                kind: 'move-node',
+                pathId: selectedPathItem.actionId,
+                nodeId: node.id,
+                part: 'in',
+                lastX: pt.x,
+                lastY: pt.y
+              }
+              setIsDrawing(true)
+              return
+            }
+            if (hasOut && Math.hypot(node.x + node.outX - pt.x, node.y + node.outY - pt.y) <= hitThreshold) {
+              onSelectNode?.(node.id)
+              e.currentTarget.setPointerCapture(e.pointerId)
+              pathDragRef.current = {
+                kind: 'move-node',
+                pathId: selectedPathItem.actionId,
+                nodeId: node.id,
+                part: 'out',
+                lastX: pt.x,
+                lastY: pt.y
+              }
+              setIsDrawing(true)
+              return
+            }
+            if (Math.hypot(node.x - pt.x, node.y - pt.y) <= hitThreshold) {
+              onSelectNode?.(node.id)
+              e.currentTarget.setPointerCapture(e.pointerId)
+              pathDragRef.current = {
+                kind: 'move-node',
+                pathId: selectedPathItem.actionId,
+                nodeId: node.id,
+                part: 'anchor',
+                lastX: pt.x,
+                lastY: pt.y
+              }
+              setIsDrawing(true)
+              return
+            }
+          }
+        }
+      }
+      for (let i = visiblePaths.length - 1; i >= 0; i--) {
+        const item = visiblePaths[i]!
+        if (hitTestPath(item.path, pt.x, pt.y, 12)) {
+          onSelectPath?.(item.actionId)
+          onSelectNode?.(null)
+          return
+        }
+      }
+      onSelectNode?.(null)
+      return
+    }
+
     if (activeTool === 'selection') {
       const pt = toCanvasPoint(e)
       e.currentTarget.setPointerCapture(e.pointerId)
@@ -382,6 +533,24 @@ export function StudioCanvas({
     if (!isDrawing) {
       return
     }
+    if (pathDragRef.current) {
+      const drag = pathDragRef.current
+      const dx = pt.x - drag.lastX
+      const dy = pt.y - drag.lastY
+      if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
+        drag.lastX = pt.x
+        drag.lastY = pt.y
+        if (drag.kind === 'move-path') {
+          onCommand?.({ type: 'path.transform', payload: { actionId: drag.pathId, dx, dy } })
+        } else {
+          onCommand?.({
+            type: 'path.nodeMove',
+            payload: { actionId: drag.pathId, nodeId: drag.nodeId, part: drag.part, dx, dy }
+          })
+        }
+      }
+      return
+    }
     if (activeTool === 'selection' && selectionStartRef.current) {
       const start = selectionStartRef.current
       if (selectionMode === 'rectangle') {
@@ -418,6 +587,11 @@ export function StudioCanvas({
 
   const finishStroke = (): void => {
     if (!isDrawing) {
+      return
+    }
+    if (pathDragRef.current) {
+      pathDragRef.current = null
+      setIsDrawing(false)
       return
     }
     if (activeTool === 'selection') {
@@ -542,6 +716,130 @@ export function StudioCanvas({
         onPointerCancel={finishStroke}
         onPointerLeave={() => setCursorCanvasPos(null)}
       />
+
+      {visiblePaths.some((p) => p.path.fill && p.path.fill !== 'none') ? (
+        <svg
+          viewBox={`0 0 ${project.width} ${project.height}`}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none'
+          }}
+        >
+          {visiblePaths.map((item) =>
+            item.path.fill && item.path.fill !== 'none' ? (
+              <path
+                key={item.actionId}
+                d={pathToSvgD(item.path)}
+                fill={item.path.fill}
+                fillRule="evenodd"
+                opacity={item.path.stroke?.opacity ?? 1}
+              />
+            ) : null
+          )}
+        </svg>
+      ) : null}
+
+      {(activeTool === 'arrow' || activeTool === 'node') && selectedPathItem ? (
+        <svg
+          viewBox={`0 0 ${project.width} ${project.height}`}
+          data-testid="vector-path-overlay"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none'
+          }}
+        >
+          <path
+            d={pathToSvgD(selectedPathItem.path)}
+            fill="none"
+            stroke="#1F4E9A"
+            strokeWidth={Math.max(1.5, project.width / 800)}
+          />
+          {activeTool === 'arrow'
+            ? (() => {
+                const b = getPathBounds(selectedPathItem.path)
+                return (
+                  <rect
+                    x={b.minX}
+                    y={b.minY}
+                    width={Math.max(4, b.maxX - b.minX)}
+                    height={Math.max(4, b.maxY - b.minY)}
+                    fill="none"
+                    stroke="#1F4E9A"
+                    strokeWidth={Math.max(1, project.width / 900)}
+                    strokeDasharray="6 4"
+                  />
+                )
+              })()
+            : null}
+          {activeTool === 'node'
+            ? selectedPathItem.path.subpaths.flatMap((sp) =>
+                sp.nodes.map((node) => {
+                  const isSel = node.id === selectedNodeId
+                  const r = Math.max(4, project.width / 260)
+                  const hr = Math.max(3, project.width / 340)
+                  const hasIn = Math.abs(node.inX) > 0.01 || Math.abs(node.inY) > 0.01
+                  const hasOut = Math.abs(node.outX) > 0.01 || Math.abs(node.outY) > 0.01
+                  return (
+                    <g key={node.id}>
+                      {hasIn ? (
+                        <>
+                          <line
+                            x1={node.x}
+                            y1={node.y}
+                            x2={node.x + node.inX}
+                            y2={node.y + node.inY}
+                            stroke="#7FA8EE"
+                            strokeWidth={Math.max(1, project.width / 1000)}
+                          />
+                          <circle cx={node.x + node.inX} cy={node.y + node.inY} r={hr} fill="#FFFFFF" stroke="#1F4E9A" strokeWidth={1.5} />
+                        </>
+                      ) : null}
+                      {hasOut ? (
+                        <>
+                          <line
+                            x1={node.x}
+                            y1={node.y}
+                            x2={node.x + node.outX}
+                            y2={node.y + node.outY}
+                            stroke="#7FA8EE"
+                            strokeWidth={Math.max(1, project.width / 1000)}
+                          />
+                          <circle cx={node.x + node.outX} cy={node.y + node.outY} r={hr} fill="#FFFFFF" stroke="#1F4E9A" strokeWidth={1.5} />
+                        </>
+                      ) : null}
+                      {node.kind === 'corner' ? (
+                        <rect
+                          x={node.x - r}
+                          y={node.y - r}
+                          width={r * 2}
+                          height={r * 2}
+                          fill={isSel ? '#1F4E9A' : '#FFFFFF'}
+                          stroke="#1F4E9A"
+                          strokeWidth={1.5}
+                        />
+                      ) : (
+                        <circle
+                          cx={node.x}
+                          cy={node.y}
+                          r={r}
+                          fill={isSel ? '#1F4E9A' : '#FFFFFF'}
+                          stroke="#1F4E9A"
+                          strokeWidth={1.5}
+                        />
+                      )}
+                    </g>
+                  )
+                })
+              )
+            : null}
+        </svg>
+      ) : null}
 
       {cursorCanvasPos &&
       (activeTool === 'brush' || activeTool === 'eraser' || activeTool === 'smudge') ? (

@@ -3,6 +3,7 @@ import { resolve } from 'path'
 import { SIZE_PRESETS } from '../../src/shared/presets'
 
 test('Start screen, New project presets, and Studio shell in light and dark themes at 1280x720', async () => {
+  test.setTimeout(60_000)
   const appDir = resolve(__dirname, '../..')
   const electronApp = await electron.launch({
     args: [resolve(appDir, 'out/main/index.js')]
@@ -28,6 +29,14 @@ test('Start screen, New project presets, and Studio shell in light and dark them
     await window.setViewportSize({ width: 1280, height: 720 })
 
     await expect(window.getByTestId('start-screen')).toBeVisible()
+
+    // Dismiss any leftover autosave recovery dialog from prior runs
+    const recoveryDialog = window.getByRole('dialog', { name: 'Recover unsaved project' })
+    if (await recoveryDialog.isVisible().catch(() => false)) {
+      await recoveryDialog.getByRole('button', { name: 'Discard' }).click()
+      await window.getByTestId('confirm-discard-btn').click()
+      await expect(recoveryDialog).not.toBeVisible()
+    }
 
     // Verify theme switching between light and dark palettes
     const initialTheme = await window.evaluate(() =>
@@ -175,6 +184,13 @@ test('Start screen, New project presets, and Studio shell in light and dark them
         await expect(window.getByTestId('manch-panel')).toContainText('Bone 1')
         await window.getByTestId('manch-mode-btn').click()
         await expect(window.getByTestId('manch-panel')).not.toBeVisible()
+
+        // Step 25: Arrow & Node tools present and selectable
+        await expect(window.getByTestId('tool-arrow')).toBeVisible()
+        await expect(window.getByTestId('tool-node')).toBeVisible()
+        await window.getByTestId('tool-arrow').click()
+        await window.getByTestId('tool-node').click()
+        await window.getByTestId('tool-brush').click()
       }
 
       await window.getByTestId('home-btn').click()
