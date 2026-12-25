@@ -621,6 +621,15 @@ export const shapeBuilderApplyCommandSchema = z.object({
   })
 })
 
+export const textToPathsCommandSchema = z.object({
+  type: z.literal('text.toPaths'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    actionId: uuidSchema
+  })
+})
+
 export const commandSchema = z.discriminatedUnion('type', [
   addLayerCommandSchema,
   deleteLayerCommandSchema,
@@ -674,7 +683,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   pathPathfinderCommandSchema,
   regionFillAddCommandSchema,
   regionFillDeleteCommandSchema,
-  shapeBuilderApplyCommandSchema
+  shapeBuilderApplyCommandSchema,
+  textToPathsCommandSchema
 ])
 
 export type AppCommand = z.infer<typeof commandSchema>

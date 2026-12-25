@@ -39,13 +39,13 @@ Status is one of: Not started, In progress, Done, Blocked.
 | 26 | Pen and shapes | Done | `npm run typecheck`, `npm run build`, `npm test` (45/45), `npm run test:e2e` (1/1) |
 | 27 | Path brush and appearance | Done | `npm run typecheck`, `npm run build`, `npm test` (46/46), `npm run test:e2e` (1/1) |
 | 28 | Shape builder, live paint and pathfinder | Done | `npm run typecheck`, `npm run build`, `npm test` (48/48), `npm run test:e2e` (1/1) |
-| 29 | Text | In progress | |
-| 30 | Rigging and release check | Not started | |
+| 29 | Text | Done | `npm run typecheck`, `npm run build`, `npm test` (49/49), `npm run test:e2e` (1/1) |
+| 30 | Rigging and release check | In progress | |
  
 ## Tasks for the current step
-- [ ] 29.1 Add Text tool (`T`), Devanagari (`रङ्गमञ्च`) editing with `Mukta`, and right-panel text controls (font, size, letter spacing, alignment, color)
-- [ ] 29.2 Add `text.toPaths` command in `CommandProcessor` (converts text glyphs/bounds into editable paths) + unit tests
-- [ ] 29.3 Render `project.texts` on `StudioCanvas` + add E2E test for Text tool & Devanagari input
+- [ ] 30.1 Support bone weights on path nodes (`Weight.nodeId` in `rigging.ts` + `rig.autoWeights` + `StudioCanvas` path deformation)
+- [ ] 30.2 Support vector paths, region fills, and text in SVG/MP4 export (`src/main/export/exporter.ts`)
+- [ ] 30.3 Run full test suite (`typecheck`, `build`, `npm test`, `npm run test:e2e`) and `npm run dist:dir` installer check
  
 ## Tasks completed for step 22
 - [x] 22.1 Add `electron-builder.yml` (Windows NSIS, macOS DMG, Linux AppImage, `.rgm` file association) and `package.json` dist scripts

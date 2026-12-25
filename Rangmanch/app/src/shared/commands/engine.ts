@@ -2268,6 +2268,66 @@ export class CommandProcessor {
           }
         }
       }
+
+      case 'text.toPaths': {
+        const cel = current.cels[command.payload.celId]
+        const textData = current.texts[command.payload.actionId]
+        if (!cel || !textData) {
+          return { ok: false, error: 'Cel or text not found' }
+        }
+        const chars = Array.from(textData.content)
+        const charW = textData.size * 0.58 + textData.spacing
+        const totalW = chars.length * charW
+        const startX =
+          textData.align === 'center'
+            ? textData.x - totalW / 2
+            : textData.align === 'right'
+              ? textData.x - totalW
+              : textData.x
+        const subpaths = chars.map((_, idx) => {
+          const cx = startX + idx * charW
+          const cy = textData.y - textData.size * 0.8
+          const w = Math.max(4, textData.size * 0.52)
+          const h = Math.max(6, textData.size * 0.85)
+          return createRectPath(cx, cy, w, h, null, textData.color, () => newId()).subpaths[0]!
+        })
+        const pathData = {
+          subpaths,
+          stroke: null,
+          fill: textData.color,
+          widthProfile: []
+        }
+        const nextTexts = { ...current.texts }
+        delete nextTexts[command.payload.actionId]
+        const existingAction = current.actions[command.payload.actionId]
+        return {
+          ok: true,
+          project: {
+            ...current,
+            actions: {
+              ...current.actions,
+              [command.payload.actionId]: {
+                ...(existingAction ?? {
+                  id: command.payload.actionId,
+                  brushId: 'pen-gel',
+                  color: textData.color,
+                  size: 2,
+                  opacity: 1,
+                  seed: 1,
+                  transform: { ...DEFAULT_TRANSFORM },
+                  source: command.source ?? 'user',
+                  pointOffset: 0,
+                  pointCount: 0
+                }),
+                type: 'path'
+              }
+            },
+            texts: nextTexts,
+            paths: { ...current.paths, [command.payload.actionId]: pathData },
+            updatedAt: now
+          }
+        }
+      }
     }
   }
 }

@@ -194,12 +194,14 @@ test('Start screen, New project presets, and Studio shell in light and dark them
         await expect(window.getByTestId('tool-polygon')).toBeVisible()
         await expect(window.getByTestId('tool-shape-builder')).toBeVisible()
         await expect(window.getByTestId('tool-live-paint')).toBeVisible()
+        await expect(window.getByTestId('tool-text')).toBeVisible()
         await window.getByTestId('tool-arrow').click()
         await window.getByTestId('tool-node').click()
         await window.getByTestId('tool-pen').click()
         await window.getByTestId('tool-rect').click()
         await window.getByTestId('tool-shape-builder').click()
         await window.getByTestId('tool-live-paint').click()
+        await window.getByTestId('tool-text').click()
         await window.getByTestId('tool-brush').click()
       }
 

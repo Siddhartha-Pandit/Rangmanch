@@ -22,6 +22,7 @@ import {
   RotateCw,
   Square,
   Trash2,
+  Type,
   Undo2,
   ZoomIn,
   ZoomOut
@@ -40,7 +41,7 @@ import { ColorPickerPanel } from '../components/ColorPickerPanel'
 import { ExportDialog } from '../components/ExportDialog'
 import { LayersPanel } from '../components/LayersPanel'
 import { SettingsDialog } from '../components/SettingsDialog'
-import { Button, Dialog, Panel, SliderWithInput, ToolButton } from '../components/ui'
+import { Button, Dialog, Input, Panel, SliderWithInput, ToolButton } from '../components/ui'
 import { NewProjectDialog } from '../screens/NewProjectDialog'
 import type { ThemeMode } from '../theme/tokens'
 import './StudioShell.css'
@@ -56,6 +57,7 @@ export type StudioTool =
   | 'polygon'
   | 'shapeBuilder'
   | 'livePaint'
+  | 'text'
   | 'brush'
   | 'eraser'
   | 'smudge'
@@ -208,6 +210,7 @@ export function StudioShell({
   const [selectedBoneId, setSelectedBoneId] = useState<string | null>(null)
   const [selectedPathId, setSelectedPathId] = useState<string | null>(null)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
+  const [selectedTextId, setSelectedTextId] = useState<string | null>(null)
   const [previousColor, setPreviousColor] = useState(brushColor)
   const [timelineOpen, setTimelineOpen] = useState(true)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
@@ -311,6 +314,8 @@ export function StudioShell({
         setActiveTool('shapeBuilder')
       } else if (e.key.toLowerCase() === 'k') {
         setActiveTool('livePaint')
+      } else if (e.key.toLowerCase() === 't') {
+        setActiveTool('text')
       } else if (e.key.toLowerCase() === 'b') {
         setActiveTool('brush')
       } else if (e.key.toLowerCase() === 'e') {
@@ -466,6 +471,14 @@ export function StudioShell({
               active={activeTool === 'livePaint'}
               icon={<PaintRoller size={20} />}
               onClick={() => setActiveTool('livePaint')}
+            />
+            <ToolButton
+              label="Text"
+              shortcut="T"
+              data-testid="tool-text"
+              active={activeTool === 'text'}
+              icon={<Type size={20} />}
+              onClick={() => setActiveTool('text')}
             />
             <ToolButton
               label="Brush"
@@ -773,9 +786,11 @@ export function StudioShell({
               selectedBoneId={selectedBoneId}
               selectedPathId={selectedPathId}
               selectedNodeId={selectedNodeId}
+              selectedTextId={selectedTextId}
               onSelectBone={setSelectedBoneId}
               onSelectPath={setSelectedPathId}
               onSelectNode={setSelectedNodeId}
+              onSelectText={setSelectedTextId}
               onCommand={onCommand}
               onChangeSelectionShape={setSelectionShape}
               onCommitStroke={(celId, points) => {
@@ -886,6 +901,137 @@ export function StudioShell({
 
         {manchMode || rightPanelMode !== null ? (
           <aside className="rm-right-col" data-testid="studio-right-col">
+            {selectedTextId && project.texts[selectedTextId] ? (
+              <Panel title="Text">
+                {(() => {
+                  const selText = project.texts[selectedTextId]!
+                  return (
+                    <div className="rm-new-form" data-testid="text-panel">
+                      <Input
+                        label="Content"
+                        value={selText.content}
+                        onChange={(e) => {
+                          const val = e.target.value
+                          if (val.length > 0) {
+                            onCommand({
+                              type: 'text.update',
+                              payload: {
+                                actionId: selectedTextId,
+                                text: { ...selText, content: val }
+                              }
+                            })
+                          }
+                        }}
+                      />
+                      <div className="rm-field">
+                        <span className="rm-field-label">Font</span>
+                        <select
+                          className="rm-select"
+                          value={selText.fontId}
+                          onChange={(e) =>
+                            onCommand({
+                              type: 'text.update',
+                              payload: {
+                                actionId: selectedTextId,
+                                text: { ...selText, fontId: e.target.value }
+                              }
+                            })
+                          }
+                        >
+                          <option value="Mukta">Mukta (Devanagari + Latin)</option>
+                          <option value="Inter">Inter</option>
+                          <option value="serif">Serif</option>
+                          <option value="monospace">Monospace</option>
+                        </select>
+                      </div>
+                      <SliderWithInput
+                        label="Font size"
+                        value={Math.round(selText.size)}
+                        min={8}
+                        max={400}
+                        unit="px"
+                        onChange={(v) =>
+                          onCommand({
+                            type: 'text.update',
+                            payload: {
+                              actionId: selectedTextId,
+                              text: { ...selText, size: v }
+                            }
+                          })
+                        }
+                      />
+                      <SliderWithInput
+                        label="Letter spacing"
+                        value={Math.round(selText.spacing)}
+                        min={-10}
+                        max={40}
+                        unit="px"
+                        onChange={(v) =>
+                          onCommand({
+                            type: 'text.update',
+                            payload: {
+                              actionId: selectedTextId,
+                              text: { ...selText, spacing: v }
+                            }
+                          })
+                        }
+                      />
+                      <div className="rm-chip-row">
+                        {(['left', 'center', 'right'] as const).map((al) => (
+                          <Button
+                            key={al}
+                            variant={selText.align === al ? 'primary' : 'secondary'}
+                            onClick={() =>
+                              onCommand({
+                                type: 'text.update',
+                                payload: {
+                                  actionId: selectedTextId,
+                                  text: { ...selText, align: al }
+                                }
+                              })
+                            }
+                          >
+                            {al[0]!.toUpperCase() + al.slice(1)}
+                          </Button>
+                        ))}
+                      </div>
+                      <div className="rm-chip-row">
+                        {activeCelId ? (
+                          <Button
+                            variant="primary"
+                            data-testid="convert-text-paths-btn"
+                            onClick={() => {
+                              onCommand({
+                                type: 'text.toPaths',
+                                payload: { celId: activeCelId, actionId: selectedTextId }
+                              })
+                              setSelectedPathId(selectedTextId)
+                              setSelectedTextId(null)
+                            }}
+                          >
+                            Convert to paths
+                          </Button>
+                        ) : null}
+                        {activeCelId ? (
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              onCommand({
+                                type: 'text.delete',
+                                payload: { celId: activeCelId, actionId: selectedTextId }
+                              })
+                              setSelectedTextId(null)
+                            }}
+                          >
+                            Delete
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                  )
+                })()}
+              </Panel>
+            ) : null}
             {selectedPathId && project.paths[selectedPathId] ? (
               <Panel title="Path appearance">
                 {(() => {

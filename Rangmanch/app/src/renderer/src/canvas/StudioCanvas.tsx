@@ -12,7 +12,7 @@ import {
 } from '../../../shared/paths'
 import { computeWorldBones, deformStrokePoints } from '../../../shared/rigging'
 import { extractPlanarRegions, pointInPolygon, type PlanarRegion } from '../../../shared/vectorOps'
-import type { PathData, PathNode, Project, StrokePoint } from '../../../shared/schema'
+import type { PathData, PathNode, Project, StrokePoint, TextData } from '../../../shared/schema'
 import type { SelectionShape } from '../../../shared/selection'
 import { WebGLCanvas, type RenderStroke } from './WebGLCanvas'
 
@@ -48,9 +48,11 @@ export interface StudioCanvasProps {
   selectedBoneId?: string | null
   selectedPathId?: string | null
   selectedNodeId?: string | null
+  selectedTextId?: string | null
   onSelectBone?: (boneId: string) => void
   onSelectPath?: (pathId: string | null) => void
   onSelectNode?: (nodeId: string | null) => void
+  onSelectText?: (textId: string | null) => void
   onCommand?: (command: unknown) => { ok: boolean; error?: string }
   onChangeSelectionShape: (shape: SelectionShape | null) => void
   onCommitStroke: (celId: string, points: StrokePoint[]) => { ok: boolean; error?: string }
@@ -111,9 +113,11 @@ export function StudioCanvas({
   selectedBoneId = null,
   selectedPathId = null,
   selectedNodeId = null,
+  selectedTextId = null,
   onSelectBone,
   onSelectPath,
   onSelectNode,
+  onSelectText,
   onCommand,
   onChangeSelectionShape,
   onCommitStroke,
@@ -305,6 +309,27 @@ export function StudioCanvas({
     }
     return extractPlanarRegions(visiblePaths.map((v) => ({ actionId: v.actionId, path: v.path })))
   }, [activeTool, visiblePaths, project.regionFills])
+
+  const visibleTexts = useMemo<Array<{ actionId: string; celId: string; text: TextData }>>(() => {
+    const items: Array<{ actionId: string; celId: string; text: TextData }> = []
+    for (const layerId of project.layerOrder) {
+      const layer = project.layers[layerId]
+      if (!layer || !layer.visible || layer.type !== 'drawing') continue
+      if (currentFrame < layer.startFrame || currentFrame >= layer.startFrame + layer.duration) continue
+      const cel = Object.values(project.cels).find(
+        (c) =>
+          c.layerId === layerId &&
+          currentFrame >= c.startFrame &&
+          currentFrame < c.startFrame + c.holdFrames
+      )
+      if (!cel) continue
+      for (const actionId of cel.actionIds) {
+        const textData = project.texts?.[actionId]
+        if (textData) items.push({ actionId, celId: cel.id, text: textData })
+      }
+    }
+    return items
+  }, [project, currentFrame])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -519,6 +544,39 @@ export function StudioCanvas({
         }
       }
       onSelectNode?.(null)
+      return
+    }
+
+    if (activeTool === 'text' && activeCelId) {
+      const pt = toCanvasPoint(e)
+      const hitText = visibleTexts.find((item) => {
+        const w = Math.max(40, item.text.content.length * item.text.size * 0.6)
+        const h = item.text.size * 1.2
+        return pt.x >= item.text.x - 20 && pt.x <= item.text.x + w && pt.y >= item.text.y - h && pt.y <= item.text.y + 20
+      })
+      if (hitText) {
+        onSelectText?.(hitText.actionId)
+        return
+      }
+      const actionId = globalThis.crypto.randomUUID()
+      const res = onCommand?.({
+        type: 'text.add',
+        payload: {
+          actionId,
+          celId: activeCelId,
+          text: {
+            content: 'रङ्गमञ्च',
+            fontId: 'Mukta',
+            size: Math.max(24, Math.min(120, toolSize * 3)),
+            x: pt.x,
+            y: pt.y,
+            spacing: 0,
+            align: 'left',
+            color: brushColor
+          }
+        }
+      })
+      if (res?.ok) onSelectText?.(actionId)
       return
     }
 
@@ -1110,6 +1168,51 @@ export function StudioCanvas({
             stroke="#1F4E9A"
             strokeWidth={Math.max(2, project.width / 450)}
           />
+        </svg>
+      ) : null}
+
+      {visibleTexts.length > 0 ? (
+        <svg
+          viewBox={`0 0 ${project.width} ${project.height}`}
+          data-testid="text-layer-overlay"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none'
+          }}
+        >
+          {visibleTexts.map((item) => {
+            const t = item.text
+            const anchor = t.align === 'center' ? 'middle' : t.align === 'right' ? 'end' : 'start'
+            const isSel = item.actionId === selectedTextId
+            return (
+              <g key={item.actionId}>
+                <text
+                  x={t.x}
+                  y={t.y}
+                  fill={t.color}
+                  fontSize={t.size}
+                  fontFamily={t.fontId === 'Mukta' ? "'Mukta', sans-serif" : t.fontId}
+                  letterSpacing={t.spacing}
+                  textAnchor={anchor}
+                >
+                  {t.content}
+                </text>
+                {isSel ? (
+                  <circle
+                    cx={t.x}
+                    cy={t.y}
+                    r={Math.max(4, project.width / 260)}
+                    fill="#1F4E9A"
+                    stroke="#FFFFFF"
+                    strokeWidth={1.5}
+                  />
+                ) : null}
+              </g>
+            )
+          })}
         </svg>
       ) : null}
 
