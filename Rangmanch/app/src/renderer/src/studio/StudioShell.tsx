@@ -2,34 +2,25 @@ import {
   Bone,
   Bot,
   Brush,
-  Check,
-  ChevronRight,
   Droplet,
   Eraser,
-  FilePlus2,
-  FolderOpen,
-  FolderUp,
   Home,
   Lasso,
   Layers as LayersIcon,
   Maximize2,
-  Moon,
   PaintBucket,
   Palette,
   PanelBottomClose,
   Redo2,
   RotateCw,
-  Save,
-  Settings,
-  Sun,
   Trash2,
   Undo2,
   ZoomIn,
-  ZoomOut,
-  Download
+  ZoomOut
 } from 'lucide-react'
-import { useEffect, useRef, useState, type JSX } from 'react'
+import { useEffect, useState, type JSX } from 'react'
 import type { McpActionLogEntry } from '../../../main/mcp/server'
+import type { RangmanchBridge } from '../../../preload/index'
 import type { Project, StrokePoint } from '../../../shared/schema'
 import type { SelectionShape } from '../../../shared/selection'
 import { StudioCanvas, type SelectionToolMode } from '../canvas/StudioCanvas'
@@ -186,8 +177,6 @@ export function StudioShell({
 }: StudioShellProps): JSX.Element {
   const [activeTool, setActiveTool] = useState<StudioTool>('brush')
   const [rightPanelMode, setRightPanelMode] = useState<'layers' | 'color' | 'brushes' | 'ai' | null>('layers')
-  const [fileMenuOpen, setFileMenuOpen] = useState(false)
-  const [themeSubmenuOpen, setThemeSubmenuOpen] = useState(false)
   const [newProjectOpen, setNewProjectOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -195,7 +184,6 @@ export function StudioShell({
   const [selectedBoneId, setSelectedBoneId] = useState<string | null>(null)
   const [previousColor, setPreviousColor] = useState(brushColor)
   const [timelineOpen, setTimelineOpen] = useState(true)
-  const fileMenuRef = useRef<HTMLDivElement | null>(null)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [selectionMode, setSelectionMode] = useState<SelectionToolMode>('rectangle')
   const [selectionShape, setSelectionShape] = useState<SelectionShape | null>(null)
@@ -225,16 +213,40 @@ export function StudioShell({
   const currentOpacity = isEraser ? eraserOpacity : brushOpacity
 
   useEffect(() => {
-    if (!fileMenuOpen) return
-    const handleOutside = (e: MouseEvent): void => {
-      if (fileMenuRef.current && !fileMenuRef.current.contains(e.target as Node)) {
-        setFileMenuOpen(false)
-        setThemeSubmenuOpen(false)
+    const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
+    if (!bridge?.onMenuAction) return
+    return bridge.onMenuAction((action) => {
+      switch (action) {
+        case 'file:new':
+          setNewProjectOpen(true)
+          break
+        case 'file:open':
+          onOpenProject()
+          break
+        case 'file:save':
+          onSave(false)
+          break
+        case 'file:save-as':
+          onSave(true)
+          break
+        case 'file:autosave-toggle':
+          onToggleAutoSave()
+          break
+        case 'file:import':
+          onImportMedia()
+          break
+        case 'file:export':
+          setExportOpen(true)
+          break
+        case 'file:settings':
+          setSettingsOpen(true)
+          break
+        case 'file:home':
+          onGoHome()
+          break
       }
-    }
-    window.addEventListener('mousedown', handleOutside)
-    return () => window.removeEventListener('mousedown', handleOutside)
-  }, [fileMenuOpen])
+    })
+  }, [onOpenProject, onSave, onToggleAutoSave, onImportMedia, onGoHome])
 
   const toggleRightPanel = (panel: 'layers' | 'color' | 'brushes' | 'ai'): void => {
     setManchMode(false)
@@ -287,199 +299,7 @@ export function StudioShell({
       <header className="rm-topbar" data-testid="studio-topbar">
         <div className="rm-topbar-group">
           <span className="rm-brand">Rangmanch{isDirty ? ' *' : ''}</span>
-
-          <div className="rm-file-menu-wrap" ref={fileMenuRef}>
-            <Button
-              variant="secondary"
-              data-testid="file-menu-btn"
-              onClick={() => {
-                setFileMenuOpen((v) => !v)
-                setThemeSubmenuOpen(false)
-              }}
-            >
-              File
-            </Button>
-
-            {fileMenuOpen ? (
-              <div className="rm-menu-dropdown" role="menu" data-testid="file-menu-dropdown">
-                <button
-                  type="button"
-                  className="rm-menu-item"
-                  data-testid="file-new-btn"
-                  onClick={() => {
-                    setFileMenuOpen(false)
-                    setNewProjectOpen(true)
-                  }}
-                >
-                  <span className="rm-menu-item-left">
-                    <FilePlus2 size={16} /> New project
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="rm-menu-item"
-                  data-testid="file-open-btn"
-                  onClick={() => {
-                    setFileMenuOpen(false)
-                    onOpenProject()
-                  }}
-                >
-                  <span className="rm-menu-item-left">
-                    <FolderOpen size={16} /> Open project...
-                  </span>
-                  <span className="rm-menu-shortcut">Ctrl+O</span>
-                </button>
-                <button
-                  type="button"
-                  className="rm-menu-item"
-                  data-testid="save-btn"
-                  onClick={() => {
-                    setFileMenuOpen(false)
-                    onSave(false)
-                  }}
-                >
-                  <span className="rm-menu-item-left">
-                    <Save size={16} /> Save
-                  </span>
-                  <span className="rm-menu-shortcut">Ctrl+S</span>
-                </button>
-                <button
-                  type="button"
-                  className="rm-menu-item"
-                  data-testid="save-as-btn"
-                  onClick={() => {
-                    setFileMenuOpen(false)
-                    onSave(true)
-                  }}
-                >
-                  <span className="rm-menu-item-left">
-                    <Save size={16} /> Save as...
-                  </span>
-                  <span className="rm-menu-shortcut">Ctrl+Shift+S</span>
-                </button>
-                <button
-                  type="button"
-                  className="rm-menu-item"
-                  data-testid="autosave-toggle-btn"
-                  onClick={() => onToggleAutoSave()}
-                >
-                  <span className="rm-menu-item-left">
-                    {autoSaveEnabled ? <Check size={16} /> : <span style={{ width: 16 }} />} Auto-save
-                  </span>
-                  <span className="rm-menu-shortcut">{autoSaveEnabled ? 'On' : 'Off'}</span>
-                </button>
-
-                <div className="rm-menu-sep" />
-
-                <button
-                  type="button"
-                  className="rm-menu-item"
-                  data-testid="import-media-btn"
-                  onClick={() => {
-                    setFileMenuOpen(false)
-                    onImportMedia()
-                  }}
-                >
-                  <span className="rm-menu-item-left">
-                    <FolderUp size={16} /> Import media...
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="rm-menu-item"
-                  data-testid="export-btn"
-                  onClick={() => {
-                    setFileMenuOpen(false)
-                    setExportOpen(true)
-                  }}
-                >
-                  <span className="rm-menu-item-left">
-                    <Download size={16} /> Export...
-                  </span>
-                  <span className="rm-menu-shortcut">Ctrl+E</span>
-                </button>
-
-                <div className="rm-menu-sep" />
-
-                <div
-                  className="rm-menu-submenu-wrap"
-                  onMouseEnter={() => setThemeSubmenuOpen(true)}
-                  onMouseLeave={() => setThemeSubmenuOpen(false)}
-                >
-                  <button
-                    type="button"
-                    className="rm-menu-item"
-                    data-testid="file-theme-btn"
-                    onClick={() => setThemeSubmenuOpen((v) => !v)}
-                  >
-                    <span className="rm-menu-item-left">
-                      {theme === 'light' ? <Sun size={16} /> : <Moon size={16} />} Theme
-                    </span>
-                    <ChevronRight size={14} />
-                  </button>
-                  {themeSubmenuOpen ? (
-                    <div className="rm-menu-submenu" role="menu">
-                      <button
-                        type="button"
-                        className="rm-menu-item"
-                        data-testid="theme-light-btn"
-                        onClick={() => {
-                          if (theme !== 'light') onToggleTheme()
-                          setFileMenuOpen(false)
-                          setThemeSubmenuOpen(false)
-                        }}
-                      >
-                        <span className="rm-menu-item-left">
-                          {theme === 'light' ? <Check size={16} /> : <span style={{ width: 16 }} />} Light
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        className="rm-menu-item"
-                        data-testid="theme-dark-btn"
-                        onClick={() => {
-                          if (theme !== 'dark') onToggleTheme()
-                          setFileMenuOpen(false)
-                          setThemeSubmenuOpen(false)
-                        }}
-                      >
-                        <span className="rm-menu-item-left">
-                          {theme === 'dark' ? <Check size={16} /> : <span style={{ width: 16 }} />} Dark
-                        </span>
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
-
-                <button
-                  type="button"
-                  className="rm-menu-item"
-                  onClick={() => {
-                    setFileMenuOpen(false)
-                    setSettingsOpen(true)
-                  }}
-                >
-                  <span className="rm-menu-item-left">
-                    <Settings size={16} /> Settings...
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="rm-menu-item"
-                  data-testid="home-btn"
-                  onClick={() => {
-                    setFileMenuOpen(false)
-                    onGoHome()
-                  }}
-                >
-                  <span className="rm-menu-item-left">
-                    <Home size={16} /> Start screen
-                  </span>
-                </button>
-              </div>
-            ) : null}
-          </div>
-
+          <ToolButton label="Home" data-testid="home-btn" icon={<Home size={20} />} onClick={onGoHome} />
           <ToolButton
             label="Undo"
             shortcut="Ctrl+Z"

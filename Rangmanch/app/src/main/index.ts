@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session } from 'electron'
 import { join } from 'path'
 import type { Project } from '../shared/schema'
 import { ProjectExporter, type ExportFormat } from './export/exporter'
@@ -85,6 +85,61 @@ export function createMainWindow(): BrowserWindow {
 
   mainWindowRef = mainWindow
   return mainWindow
+}
+
+function buildAppMenu(theme: 'light' | 'dark' = 'light', autoSave = true): void {
+  const sendAction = (action: string): void => {
+    mainWindowRef?.webContents.send('menu:action', action)
+  }
+
+  const template: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: 'File',
+      submenu: [
+        { label: 'New project...', accelerator: 'CmdOrCtrl+N', click: () => sendAction('file:new') },
+        { label: 'Open project...', accelerator: 'CmdOrCtrl+O', click: () => sendAction('file:open') },
+        { type: 'separator' },
+        { label: 'Save', accelerator: 'CmdOrCtrl+S', click: () => sendAction('file:save') },
+        { label: 'Save as...', accelerator: 'CmdOrCtrl+Shift+S', click: () => sendAction('file:save-as') },
+        {
+          label: 'Auto-save',
+          type: 'checkbox',
+          checked: autoSave,
+          click: () => sendAction('file:autosave-toggle')
+        },
+        { type: 'separator' },
+        { label: 'Import media...', accelerator: 'CmdOrCtrl+I', click: () => sendAction('file:import') },
+        { label: 'Export...', accelerator: 'CmdOrCtrl+E', click: () => sendAction('file:export') },
+        { type: 'separator' },
+        {
+          label: 'Theme',
+          submenu: [
+            {
+              label: 'Light',
+              type: 'radio',
+              checked: theme === 'light',
+              click: () => sendAction('theme:light')
+            },
+            {
+              label: 'Dark',
+              type: 'radio',
+              checked: theme === 'dark',
+              click: () => sendAction('theme:dark')
+            }
+          ]
+        },
+        { label: 'Settings...', click: () => sendAction('file:settings') },
+        { label: 'Start screen', click: () => sendAction('file:home') },
+        { type: 'separator' },
+        { role: process.platform === 'darwin' ? 'close' : 'quit' }
+      ]
+    },
+    { role: 'editMenu' },
+    { role: 'viewMenu' },
+    { role: 'windowMenu' }
+  ]
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
 function registerIpcHandlers(storage: LocalProjectStorage): void {
@@ -381,6 +436,13 @@ function registerIpcHandlers(storage: LocalProjectStorage): void {
   ipcMain.handle('settings:save', async (_event, partial: Partial<AppSettings>) =>
     settingsStore.save(partial)
   )
+  ipcMain.handle(
+    'menu:sync',
+    async (_event, state: { theme: 'light' | 'dark'; autoSave: boolean }) => {
+      buildAppMenu(state.theme, state.autoSave)
+      return { ok: true }
+    }
+  )
 }
 
 app.on('open-file', (event, filePath) => {
@@ -396,6 +458,7 @@ app.whenReady().then(() => {
   setupSecurityHeaders()
   const storage = new LocalProjectStorage(app.getPath('userData'))
   registerIpcHandlers(storage)
+  buildAppMenu()
   createMainWindow()
 
   app.on('activate', () => {

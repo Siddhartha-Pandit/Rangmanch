@@ -125,29 +125,48 @@ test('Start screen, New project presets, and Studio shell in light and dark them
         await window.getByTestId('play-btn').click()
         await window.getByTestId('play-btn').click()
 
-        // Test Export dialog opens from File menu and lists all formats
-        await window.getByTestId('file-menu-btn').click()
-        await expect(window.getByTestId('file-menu-dropdown')).toBeVisible()
-        await expect(window.getByTestId('file-new-btn')).toBeVisible()
-        await expect(window.getByTestId('file-open-btn')).toBeVisible()
-        await expect(window.getByTestId('save-btn')).toBeVisible()
-        await expect(window.getByTestId('autosave-toggle-btn')).toBeVisible()
-        await expect(window.getByTestId('import-media-btn')).toBeVisible()
-        await window.getByTestId('export-btn').click()
+        // Verify native Electron File menu has New, Open, Save, Auto-save, Import, Export, and Theme -> Light/Dark
+        const menuInfo = await electronApp.evaluate(({ Menu }) => {
+          const appMenu = Menu.getApplicationMenu()
+          const fileItem = appMenu?.items.find((i) => i.label === 'File')
+          const themeItem = fileItem?.submenu?.items.find((i) => i.label === 'Theme')
+          return {
+            fileLabels: fileItem?.submenu?.items.map((i) => i.label).filter(Boolean) ?? [],
+            themeLabels: themeItem?.submenu?.items.map((i) => i.label).filter(Boolean) ?? []
+          }
+        })
+        expect(menuInfo.fileLabels).toEqual(
+          expect.arrayContaining([
+            'New project...',
+            'Open project...',
+            'Save',
+            'Save as...',
+            'Auto-save',
+            'Import media...',
+            'Export...',
+            'Theme'
+          ])
+        )
+        expect(menuInfo.themeLabels).toEqual(['Light', 'Dark'])
+
+        // Trigger Export dialog via File -> Export... menu action
+        await electronApp.evaluate(({ BrowserWindow }) => {
+          BrowserWindow.getAllWindows()[0]?.webContents.send('menu:action', 'file:export')
+        })
         await expect(window.getByTestId('export-dialog')).toBeVisible()
         await expect(window.getByTestId('export-fmt-mp4')).toBeVisible()
         await expect(window.getByTestId('export-fmt-svg')).toBeVisible()
         await window.getByTestId('export-cancel-btn').click()
         await expect(window.getByTestId('export-dialog')).not.toBeVisible()
 
-        // Test Theme toggle inside File -> Theme submenu
-        await window.getByTestId('file-menu-btn').click()
-        await window.getByTestId('file-theme-btn').click()
-        await window.getByTestId('theme-dark-btn').click()
-        const themeAfterFileMenu = await window.evaluate(() =>
+        // Trigger Theme -> Dark via File -> Theme -> Dark menu action
+        await electronApp.evaluate(({ BrowserWindow }) => {
+          BrowserWindow.getAllWindows()[0]?.webContents.send('menu:action', 'theme:dark')
+        })
+        const themeAfterMenu = await window.evaluate(() =>
           document.documentElement.getAttribute('data-theme')
         )
-        expect(themeAfterFileMenu).toBe('dark')
+        expect(themeAfterMenu).toBe('dark')
 
         // Test Manch rig mode: add bone, auto weights, done
         await window.getByTestId('manch-mode-btn').click()
@@ -158,7 +177,6 @@ test('Start screen, New project presets, and Studio shell in light and dark them
         await expect(window.getByTestId('manch-panel')).not.toBeVisible()
       }
 
-      await window.getByTestId('file-menu-btn').click()
       await window.getByTestId('home-btn').click()
       await expect(window.getByTestId('start-screen')).toBeVisible()
     }

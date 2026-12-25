@@ -68,6 +68,8 @@ export interface RangmanchBridge {
   disconnectMcp: () => Promise<{ ok: true }>
   getSettings: () => Promise<AppSettings>
   saveSettings: (partial: Partial<AppSettings>) => Promise<AppSettings>
+  syncMenuState: (state: { theme: 'light' | 'dark'; autoSave: boolean }) => Promise<{ ok: true }>
+  onMenuAction: (callback: (action: string) => void) => () => void
   onMcpApprovalRequest: (callback: (clientInfo: string) => void) => () => void
   onMcpToolCall: (
     callback: (req: { reqId: string; name: string; args: Record<string, unknown> }) => void
@@ -112,6 +114,14 @@ const api: RangmanchBridge = {
   disconnectMcp: () => ipcRenderer.invoke('mcp:disconnect'),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   saveSettings: (partial) => ipcRenderer.invoke('settings:save', partial),
+  syncMenuState: (state) => ipcRenderer.invoke('menu:sync', state),
+  onMenuAction: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, action: string): void => {
+      callback(action)
+    }
+    ipcRenderer.on('menu:action', listener)
+    return () => ipcRenderer.removeListener('menu:action', listener)
+  },
   onMcpApprovalRequest: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, clientInfo: string): void => {
       callback(clientInfo)

@@ -86,7 +86,18 @@ export function App(): JSX.Element {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
-  }, [theme])
+    const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
+    void bridge?.syncMenuState?.({ theme, autoSave: autoSaveEnabled })
+  }, [theme, autoSaveEnabled])
+
+  useEffect(() => {
+    const bridge = (window as unknown as { rangmanch?: RangmanchBridge }).rangmanch
+    if (!bridge?.onMenuAction) return
+    return bridge.onMenuAction((action) => {
+      if (action === 'theme:light') setTheme('light')
+      else if (action === 'theme:dark') setTheme('dark')
+    })
+  }, [])
 
   useEffect(() => {
     void refreshRecentAndRecovery()
