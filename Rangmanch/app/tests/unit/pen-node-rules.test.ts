@@ -5,6 +5,7 @@ import {
   findNearestNodeSnap,
   findNearestSegmentHit
 } from '../../src/shared/paths'
+import { extractPlanarRegions } from '../../src/shared/vectorOps'
 
 describe('Pen and Node tool rules (snapping, merging, branching, delete)', () => {
   const nId = (n: number): string => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`
@@ -229,5 +230,56 @@ describe('Pen and Node tool rules (snapping, merging, branching, delete)', () =>
     const opened = processor.getProject().paths[rectId]!
     expect(opened.subpaths[0]!.closed).toBe(false)
     expect(opened.fill).toBeNull()
+  })
+
+  it('encloses two regions when a branch A -> O -> B connects two nodes on closed shape ABCD', () => {
+    const project = createEmptyProject()
+    const layerId = project.layerOrder[0]!
+    const celId = Object.values(project.cels).find((c) => c.layerId === layerId)!.id
+    const processor = new CommandProcessor(project)
+
+    const abcdId = '55555555-5555-4555-8555-555555555555'
+    const branchId = '66666666-6666-4666-8666-666666666666'
+    const stroke = { brushId: 'pen-gel', color: '#1E1E22', size: 4, opacity: 1, seed: 1, ends: 'round' as const }
+
+    // Closed ABCD: (100,100) -> (300,100) -> (300,300) -> (100,300)
+    expect(
+      processor.execute({
+        type: 'shape.add',
+        payload: { actionId: abcdId, celId, shape: 'rectangle', x: 100, y: 100, width: 200, height: 200, stroke, fill: null }
+      }).ok
+    ).toBe(true)
+
+    // Branch starting at A(100,100) -> O(200,200) -> ending at B(300,100)
+    expect(
+      processor.execute({
+        type: 'path.add',
+        payload: {
+          actionId: branchId,
+          celId,
+          path: {
+            subpaths: [
+              {
+                closed: false,
+                nodes: [
+                  { id: nId(10), x: 100, y: 100, inX: 0, inY: 0, outX: 0, outY: 0, kind: 'corner' },
+                  { id: nId(11), x: 200, y: 200, inX: 0, inY: 0, outX: 0, outY: 0, kind: 'corner' },
+                  { id: nId(12), x: 300, y: 100, inX: 0, inY: 0, outX: 0, outY: 0, kind: 'corner' }
+                ]
+              }
+            ],
+            stroke,
+            fill: null,
+            widthProfile: []
+          }
+        }
+      }).ok
+    ).toBe(true)
+
+    const regions = extractPlanarRegions([
+      { actionId: abcdId, path: processor.getProject().paths[abcdId]! },
+      { actionId: branchId, path: processor.getProject().paths[branchId]! }
+    ])
+    expect(regions).toHaveLength(2)
   })
 })

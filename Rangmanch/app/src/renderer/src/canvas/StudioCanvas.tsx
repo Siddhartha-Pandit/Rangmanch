@@ -149,6 +149,7 @@ export function StudioCanvas({
   const penNodesRef = useRef<PathNode[]>([])
   const penDragNodeIdxRef = useRef<number | null>(null)
   const penContinuingRef = useRef<{ actionId: string; subpathIndex: number } | null>(null)
+  const penFinishOnReleaseRef = useRef<boolean>(false)
   const nodeMergeTargetRef = useRef<NodeSnapHit | null>(null)
   const [penCursorPos, setPenCursorPos] = useState<{ x: number; y: number } | null>(null)
   const [snapHighlightPos, setSnapHighlightPos] = useState<{ x: number; y: number } | null>(null)
@@ -850,6 +851,7 @@ export function StudioCanvas({
       }
       penNodesRef.current = [...nodes, newNode]
       penDragNodeIdxRef.current = penNodesRef.current.length - 1
+      penFinishOnReleaseRef.current = Boolean(nodeSnap && nodes.length >= 1)
       e.currentTarget.setPointerCapture(e.pointerId)
       setIsDrawing(true)
       setLiveVersion((v) => v + 1)
@@ -1114,6 +1116,10 @@ export function StudioCanvas({
     if (penDragNodeIdxRef.current !== null) {
       penDragNodeIdxRef.current = null
       setIsDrawing(false)
+      if (penFinishOnReleaseRef.current) {
+        penFinishOnReleaseRef.current = false
+        commitPenDraft(false)
+      }
       return
     }
     if (shapeDragRef.current) {
