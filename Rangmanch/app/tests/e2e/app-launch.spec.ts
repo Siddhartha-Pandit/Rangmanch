@@ -96,8 +96,14 @@ test('Start screen, New project presets, and Studio shell in light and dark them
         await expect(window.getByTestId('color-g-input')).toHaveValue('78')
         await expect(window.getByTestId('color-b-input')).toHaveValue('154')
 
-        // Close color picker and test Layers panel (add, duplicate, delete)
-        await window.getByTestId('color-swatch-btn').click()
+        // Close color picker and test collapsible Brushes panel from right activity bar
+        await window.getByTestId('right-brushes-btn').click()
+        await expect(window.getByTestId('brush-library-panel')).toBeVisible()
+        // Clicking again collapses the right panel
+        await window.getByTestId('right-brushes-btn').click()
+        await expect(window.getByTestId('studio-right-col')).not.toBeVisible()
+        // Open Layers panel from right activity bar
+        await window.getByTestId('right-layers-btn').click()
         await expect(window.getByTestId('layers-panel')).toBeVisible()
         await window.getByTestId('add-layer-btn').click()
         await expect(window.getByTestId('layer-row-Layer 2')).toBeVisible()
@@ -119,13 +125,29 @@ test('Start screen, New project presets, and Studio shell in light and dark them
         await window.getByTestId('play-btn').click()
         await window.getByTestId('play-btn').click()
 
-        // Test Export dialog opens and lists all formats
+        // Test Export dialog opens from File menu and lists all formats
+        await window.getByTestId('file-menu-btn').click()
+        await expect(window.getByTestId('file-menu-dropdown')).toBeVisible()
+        await expect(window.getByTestId('file-new-btn')).toBeVisible()
+        await expect(window.getByTestId('file-open-btn')).toBeVisible()
+        await expect(window.getByTestId('save-btn')).toBeVisible()
+        await expect(window.getByTestId('autosave-toggle-btn')).toBeVisible()
+        await expect(window.getByTestId('import-media-btn')).toBeVisible()
         await window.getByTestId('export-btn').click()
         await expect(window.getByTestId('export-dialog')).toBeVisible()
         await expect(window.getByTestId('export-fmt-mp4')).toBeVisible()
         await expect(window.getByTestId('export-fmt-svg')).toBeVisible()
         await window.getByTestId('export-cancel-btn').click()
         await expect(window.getByTestId('export-dialog')).not.toBeVisible()
+
+        // Test Theme toggle inside File -> Theme submenu
+        await window.getByTestId('file-menu-btn').click()
+        await window.getByTestId('file-theme-btn').click()
+        await window.getByTestId('theme-dark-btn').click()
+        const themeAfterFileMenu = await window.evaluate(() =>
+          document.documentElement.getAttribute('data-theme')
+        )
+        expect(themeAfterFileMenu).toBe('dark')
 
         // Test Manch rig mode: add bone, auto weights, done
         await window.getByTestId('manch-mode-btn').click()
@@ -136,6 +158,7 @@ test('Start screen, New project presets, and Studio shell in light and dark them
         await expect(window.getByTestId('manch-panel')).not.toBeVisible()
       }
 
+      await window.getByTestId('file-menu-btn').click()
       await window.getByTestId('home-btn').click()
       await expect(window.getByTestId('start-screen')).toBeVisible()
     }

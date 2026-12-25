@@ -87,6 +87,25 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rm-border) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--rm-border);
+  border-radius: 999px;
+}
+
 .rm-focus-ring:focus-visible,
 button:focus-visible,
 input:focus-visible,

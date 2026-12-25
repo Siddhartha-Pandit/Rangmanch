@@ -54,6 +54,9 @@ export function App(): JSX.Element {
   const canUndo = useProjectStore((s) => s.canUndo())
   const canRedo = useProjectStore((s) => s.canRedo())
   const isDirty = useProjectStore((s) => s.isDirty)
+  const autoSaveEnabled = useProjectStore((s) => s.autoSaveEnabled)
+  const setAutoSaveEnabled = useProjectStore((s) => s.setAutoSaveEnabled)
+  const openProjectDialog = useProjectStore((s) => s.openProjectDialog)
   const saveCurrentProject = useProjectStore((s) => s.saveCurrentProject)
   const assetDataUrls = useProjectStore((s) => s.assetDataUrls)
   const statusError = useProjectStore((s) => s.statusError)
@@ -206,12 +209,12 @@ export function App(): JSX.Element {
   }, [refreshRecentAndRecovery, openProjectPath])
 
   useEffect(() => {
-    if (!isDirty) return
+    if (!isDirty || !autoSaveEnabled) return
     const timer = window.setTimeout(() => {
       void triggerAutosave()
     }, 2000)
     return () => window.clearTimeout(timer)
-  }, [isDirty, project, triggerAutosave])
+  }, [isDirty, autoSaveEnabled, project, triggerAutosave])
 
   useEffect(() => {
     if (!mixerRef.current) {
@@ -362,6 +365,9 @@ export function App(): JSX.Element {
           canUndo={canUndo}
           canRedo={canRedo}
           isDirty={isDirty}
+          autoSaveEnabled={autoSaveEnabled}
+          onToggleAutoSave={() => setAutoSaveEnabled(!autoSaveEnabled)}
+          onOpenProject={() => void openProjectDialog()}
           onSave={(forceSaveAs) => void saveCurrentProject(forceSaveAs)}
           onImportMedia={() => void importMediaDialog()}
           onDropMediaPath={(p) => void importMediaPath(p)}

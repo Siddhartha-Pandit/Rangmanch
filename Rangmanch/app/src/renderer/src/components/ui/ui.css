@@ -105,6 +105,8 @@
 
 .rm-input {
   height: var(--rm-input-h);
+  width: 100%;
+  min-width: 0;
   padding: 0 var(--rm-space-1);
   border-radius: var(--rm-radius);
   border: var(--rm-border-width) solid var(--rm-border);
@@ -186,7 +188,8 @@
   padding: var(--rm-space-2);
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .rm-card {

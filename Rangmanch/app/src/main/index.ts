@@ -51,8 +51,8 @@ export function createMainWindow(): BrowserWindow {
   const mainWindow = new BrowserWindow({
     width: 1280,
     height: 720,
-    minWidth: 1280,
-    minHeight: 720,
+    minWidth: 760,
+    minHeight: 540,
     show: false,
     title: 'Rangmanch',
     webPreferences: {

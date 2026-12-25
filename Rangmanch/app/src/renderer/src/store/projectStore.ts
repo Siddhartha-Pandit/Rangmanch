@@ -28,6 +28,7 @@ interface ProjectStoreState {
   processor: CommandProcessor | null
   filePath: string | null
   isDirty: boolean
+  autoSaveEnabled: boolean
   lastSavedAt: string | null
   statusError: string | null
   activeLayerId: string | null
@@ -67,6 +68,7 @@ interface ProjectStoreState {
   setEraserOpacity: (opacity: number) => void
   setEraserMode: (mode: 'partial' | 'whole') => void
   saveSwatch: (color: string) => void
+  setAutoSaveEnabled: (enabled: boolean) => void
   goHome: () => void
   clearStatusError: () => void
   refreshRecentAndRecovery: () => Promise<void>
@@ -87,6 +89,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   processor: null,
   filePath: null,
   isDirty: false,
+  autoSaveEnabled: true,
   lastSavedAt: null,
   statusError: null,
   activeLayerId: null,
@@ -222,6 +225,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
         ? state.savedSwatches
         : [...state.savedSwatches, color]
     })),
+
+  setAutoSaveEnabled: (enabled) => set({ autoSaveEnabled: enabled }),
 
   goHome: () => {
     set({ screen: 'start', statusError: null })
