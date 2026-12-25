@@ -111,6 +111,7 @@ export function StudioCanvas({
   const strokeStartMsRef = useRef<number>(0)
   const [isDrawing, setIsDrawing] = useState(false)
   const [liveVersion, setLiveVersion] = useState(0)
+  const [cursorCanvasPos, setCursorCanvasPos] = useState<{ x: number; y: number } | null>(null)
 
   const activeCelId = useMemo(() => {
     const cel = Object.values(project.cels).find(
@@ -371,10 +372,16 @@ export function StudioCanvas({
   }
 
   const handlePointerMove = (e: PointerEvent<HTMLCanvasElement>): void => {
+    const pt = toCanvasPoint(e)
+    if (activeTool === 'brush' || activeTool === 'eraser' || activeTool === 'smudge') {
+      setCursorCanvasPos({ x: pt.x, y: pt.y })
+    } else if (cursorCanvasPos) {
+      setCursorCanvasPos(null)
+    }
+
     if (!isDrawing) {
       return
     }
-    const pt = toCanvasPoint(e)
     if (activeTool === 'selection' && selectionStartRef.current) {
       const start = selectionStartRef.current
       if (selectionMode === 'rectangle') {
@@ -533,7 +540,42 @@ export function StudioCanvas({
         onPointerMove={handlePointerMove}
         onPointerUp={finishStroke}
         onPointerCancel={finishStroke}
+        onPointerLeave={() => setCursorCanvasPos(null)}
       />
+
+      {cursorCanvasPos &&
+      (activeTool === 'brush' || activeTool === 'eraser' || activeTool === 'smudge') ? (
+        <svg
+          viewBox={`0 0 ${project.width} ${project.height}`}
+          data-testid="brush-cursor-ring"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none'
+          }}
+        >
+          <circle
+            cx={cursorCanvasPos.x}
+            cy={cursorCanvasPos.y}
+            r={Math.max(2, toolSize / 2)}
+            fill="none"
+            stroke="#FFFFFF"
+            strokeOpacity={0.8}
+            strokeWidth={Math.max(1.5, project.width / (420 * viewZoom))}
+          />
+          <circle
+            cx={cursorCanvasPos.x}
+            cy={cursorCanvasPos.y}
+            r={Math.max(2, toolSize / 2)}
+            fill="none"
+            stroke="#1E1E22"
+            strokeWidth={Math.max(1.5, project.width / (420 * viewZoom))}
+            strokeDasharray={`${Math.max(2, project.width / (260 * viewZoom))} ${Math.max(2, project.width / (260 * viewZoom))}`}
+          />
+        </svg>
+      ) : null}
 
       {selectionShape ? (
         <svg
