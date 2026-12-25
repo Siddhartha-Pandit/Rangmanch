@@ -11,6 +11,7 @@ import {
   type Weight
 } from '../schema'
 import {
+  bendSegmentInSubpath,
   breakSubpathAtNode,
   createEllipsePath,
   createPolygonPath,
@@ -18,8 +19,11 @@ import {
   deleteNodeKeepShape,
   deleteSegmentInSubpath,
   fitPathFromPoints,
+  getPathBounds,
+  insertMidpointsInSelectedSegments,
   insertNodeInSubpath,
   setNodeKind,
+  setSegmentKindInSubpath,
   transformPathData
 } from '../paths'
 import { computeAutoPathWeights, computeAutoWeights, wouldCreateBoneCycle } from '../rigging'
@@ -1762,22 +1766,49 @@ export class CommandProcessor {
       }
 
       case 'path.transform': {
-        const path = current.paths[command.payload.actionId]
-        if (!path) return { ok: false, error: 'Path not found' }
-        const transformed = transformPathData(path, {
-          dx: command.payload.dx,
-          dy: command.payload.dy,
-          scaleX: command.payload.scaleX,
-          scaleY: command.payload.scaleY,
-          rotationDeg: command.payload.rotationDeg,
-          flipX: command.payload.flipX,
-          flipY: command.payload.flipY
-        })
+        const ids = command.payload.actionIds ?? (command.payload.actionId ? [command.payload.actionId] : [])
+        if (ids.length === 0) return { ok: false, error: 'No path specified' }
+        const validPaths = ids.map((id) => ({ id, path: current.paths[id] })).filter((x) => Boolean(x.path))
+        if (validPaths.length === 0) return { ok: false, error: 'Path not found' }
+
+        let pivotX = command.payload.pivotX
+        let pivotY = command.payload.pivotY
+        if (pivotX === undefined || pivotY === undefined) {
+          let minX = Infinity
+          let minY = Infinity
+          let maxX = -Infinity
+          let maxY = -Infinity
+          for (const item of validPaths) {
+            const b = getPathBounds(item.path!)
+            if (b.minX < minX) minX = b.minX
+            if (b.minY < minY) minY = b.minY
+            if (b.maxX > maxX) maxX = b.maxX
+            if (b.maxY > maxY) maxY = b.maxY
+          }
+          pivotX = pivotX ?? (minX + maxX) / 2
+          pivotY = pivotY ?? (minY + maxY) / 2
+        }
+
+        const nextPaths = { ...current.paths }
+        for (const item of validPaths) {
+          if (item.path!.locked) continue
+          nextPaths[item.id] = transformPathData(item.path!, {
+            dx: command.payload.dx,
+            dy: command.payload.dy,
+            scaleX: command.payload.scaleX,
+            scaleY: command.payload.scaleY,
+            rotationDeg: command.payload.rotationDeg,
+            flipX: command.payload.flipX,
+            flipY: command.payload.flipY,
+            pivotX,
+            pivotY
+          })
+        }
         return {
           ok: true,
           project: {
             ...current,
-            paths: { ...current.paths, [command.payload.actionId]: transformed },
+            paths: nextPaths,
             updatedAt: now
           }
         }
@@ -2509,6 +2540,304 @@ export class CommandProcessor {
             },
             actions: nextActions,
             paths: nextPaths,
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.duplicate': {
+        const cel = current.cels[command.payload.celId]
+        if (!cel) return { ok: false, error: 'Cel not found' }
+        const nextActions = { ...current.actions }
+        const nextPaths = { ...current.paths }
+        const newIds: string[] = []
+        for (const srcId of command.payload.actionIds) {
+          const srcPath = current.paths[srcId]
+          const srcAction = current.actions[srcId]
+          if (!srcPath || !srcAction) continue
+          const nid = newId()
+          newIds.push(nid)
+          const cloned = transformPathData(
+            {
+              ...srcPath,
+              subpaths: srcPath.subpaths.map((sp) => ({
+                ...sp,
+                nodes: sp.nodes.map((n) => ({ ...n, id: newId() }))
+              }))
+            },
+            { dx: command.payload.dx, dy: command.payload.dy }
+          )
+          nextPaths[nid] = cloned
+          nextActions[nid] = { ...srcAction, id: nid }
+        }
+        if (newIds.length === 0) return { ok: false, error: 'No paths duplicated' }
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: {
+              ...current.cels,
+              [cel.id]: { ...cel, actionIds: [...cel.actionIds, ...newIds] }
+            },
+            actions: nextActions,
+            paths: nextPaths,
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.paste': {
+        const cel = current.cels[command.payload.celId]
+        if (!cel) return { ok: false, error: 'Cel not found' }
+        const nextActions = { ...current.actions }
+        const nextPaths = { ...current.paths }
+        const newIds: string[] = []
+        for (const srcPath of command.payload.paths) {
+          const nid = newId()
+          newIds.push(nid)
+          const pasted = transformPathData(
+            {
+              ...srcPath,
+              subpaths: srcPath.subpaths.map((sp) => ({
+                ...sp,
+                nodes: sp.nodes.map((n) => ({ ...n, id: newId() }))
+              }))
+            },
+            { dx: command.payload.dx, dy: command.payload.dy }
+          )
+          nextPaths[nid] = pasted
+          nextActions[nid] = {
+            id: nid,
+            type: 'path',
+            brushId: pasted.stroke?.brushId ?? 'pen-gel',
+            color: pasted.stroke?.color ?? pasted.fill ?? '#000000',
+            size: pasted.stroke?.size ?? 4,
+            opacity: pasted.stroke?.opacity ?? 1,
+            seed: pasted.stroke?.seed ?? 1,
+            transform: { ...DEFAULT_TRANSFORM },
+            source: command.source ?? 'user',
+            pointOffset: 0,
+            pointCount: 0
+          }
+        }
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: {
+              ...current.cels,
+              [cel.id]: { ...cel, actionIds: [...cel.actionIds, ...newIds] }
+            },
+            actions: nextActions,
+            paths: nextPaths,
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.deleteMany': {
+        const cel = current.cels[command.payload.celId]
+        if (!cel) return { ok: false, error: 'Cel not found' }
+        const delSet = new Set(command.payload.actionIds)
+        const nextActions = { ...current.actions }
+        const nextPaths = { ...current.paths }
+        for (const id of delSet) {
+          delete nextActions[id]
+          delete nextPaths[id]
+        }
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: {
+              ...current.cels,
+              [cel.id]: { ...cel, actionIds: cel.actionIds.filter((id) => !delSet.has(id)) }
+            },
+            actions: nextActions,
+            paths: nextPaths,
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.group': {
+        const gid = command.payload.groupId ?? newId()
+        const nextPaths = { ...current.paths }
+        for (const id of command.payload.actionIds) {
+          const p = nextPaths[id]
+          if (p) nextPaths[id] = { ...p, groupId: gid }
+        }
+        return {
+          ok: true,
+          project: { ...current, paths: nextPaths, updatedAt: now }
+        }
+      }
+
+      case 'path.ungroup': {
+        const nextPaths = { ...current.paths }
+        for (const id of command.payload.actionIds) {
+          const p = nextPaths[id]
+          if (p) nextPaths[id] = { ...p, groupId: null }
+        }
+        return {
+          ok: true,
+          project: { ...current, paths: nextPaths, updatedAt: now }
+        }
+      }
+
+      case 'path.reorder': {
+        const cel = current.cels[command.payload.celId]
+        if (!cel) return { ok: false, error: 'Cel not found' }
+        const sel = new Set(command.payload.actionIds)
+        const arr = [...cel.actionIds]
+        if (command.payload.position === 'front') {
+          const rest = arr.filter((id) => !sel.has(id))
+          const picked = arr.filter((id) => sel.has(id))
+          return {
+            ok: true,
+            project: {
+              ...current,
+              cels: { ...current.cels, [cel.id]: { ...cel, actionIds: [...rest, ...picked] } },
+              updatedAt: now
+            }
+          }
+        }
+        if (command.payload.position === 'back') {
+          const rest = arr.filter((id) => !sel.has(id))
+          const picked = arr.filter((id) => sel.has(id))
+          return {
+            ok: true,
+            project: {
+              ...current,
+              cels: { ...current.cels, [cel.id]: { ...cel, actionIds: [...picked, ...rest] } },
+              updatedAt: now
+            }
+          }
+        }
+        if (command.payload.position === 'forward') {
+          for (let i = arr.length - 2; i >= 0; i--) {
+            if (sel.has(arr[i]!) && !sel.has(arr[i + 1]!)) {
+              const tmp = arr[i]!
+              arr[i] = arr[i + 1]!
+              arr[i + 1] = tmp
+            }
+          }
+        } else {
+          for (let i = 1; i < arr.length; i++) {
+            if (sel.has(arr[i]!) && !sel.has(arr[i - 1]!)) {
+              const tmp = arr[i]!
+              arr[i] = arr[i - 1]!
+              arr[i - 1] = tmp
+            }
+          }
+        }
+        return {
+          ok: true,
+          project: {
+            ...current,
+            cels: { ...current.cels, [cel.id]: { ...cel, actionIds: arr } },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.setFlags': {
+        const nextPaths = { ...current.paths }
+        for (const id of command.payload.actionIds) {
+          const p = nextPaths[id]
+          if (!p) continue
+          nextPaths[id] = {
+            ...p,
+            ...(command.payload.locked !== undefined ? { locked: command.payload.locked } : {}),
+            ...(command.payload.hidden !== undefined ? { hidden: command.payload.hidden } : {})
+          }
+        }
+        return {
+          ok: true,
+          project: { ...current, paths: nextPaths, updatedAt: now }
+        }
+      }
+
+      case 'path.nodesMove': {
+        const path = current.paths[command.payload.actionId]
+        if (!path) return { ok: false, error: 'Path not found' }
+        const idSet = new Set(command.payload.nodeIds)
+        const nextSubpaths = path.subpaths.map((sp) => ({
+          ...sp,
+          nodes: sp.nodes.map((n) =>
+            idSet.has(n.id) ? { ...n, x: n.x + command.payload.dx, y: n.y + command.payload.dy } : n
+          )
+        }))
+        return {
+          ok: true,
+          project: {
+            ...current,
+            paths: { ...current.paths, [command.payload.actionId]: { ...path, subpaths: nextSubpaths } },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.insertBetweenSelected': {
+        const path = current.paths[command.payload.actionId]
+        if (!path) return { ok: false, error: 'Path not found' }
+        const idSet = new Set(command.payload.nodeIds)
+        let totalInserted = 0
+        const nextSubpaths = path.subpaths.map((sp) => {
+          const { subpath, insertedIds } = insertMidpointsInSelectedSegments(sp, idSet, () => newId())
+          totalInserted += insertedIds.length
+          return subpath
+        })
+        if (totalInserted === 0) {
+          return { ok: false, error: 'Selected nodes must be neighbors on the same path' }
+        }
+        return {
+          ok: true,
+          project: {
+            ...current,
+            paths: { ...current.paths, [command.payload.actionId]: { ...path, subpaths: nextSubpaths } },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.segmentBend': {
+        const path = current.paths[command.payload.actionId]
+        if (!path) return { ok: false, error: 'Path not found' }
+        const sp = path.subpaths[command.payload.subpathIndex]
+        if (!sp) return { ok: false, error: 'Subpath not found' }
+        const updatedSp = bendSegmentInSubpath(
+          sp,
+          command.payload.segmentIndex,
+          command.payload.t,
+          command.payload.dx,
+          command.payload.dy
+        )
+        const nextSubpaths = [...path.subpaths]
+        nextSubpaths[command.payload.subpathIndex] = updatedSp
+        return {
+          ok: true,
+          project: {
+            ...current,
+            paths: { ...current.paths, [command.payload.actionId]: { ...path, subpaths: nextSubpaths } },
+            updatedAt: now
+          }
+        }
+      }
+
+      case 'path.segmentKind': {
+        const path = current.paths[command.payload.actionId]
+        if (!path) return { ok: false, error: 'Path not found' }
+        const sp = path.subpaths[command.payload.subpathIndex]
+        if (!sp) return { ok: false, error: 'Subpath not found' }
+        const updatedSp = setSegmentKindInSubpath(sp, command.payload.segmentIndex, command.payload.kind)
+        const nextSubpaths = [...path.subpaths]
+        nextSubpaths[command.payload.subpathIndex] = updatedSp
+        return {
+          ok: true,
+          project: {
+            ...current,
+            paths: { ...current.paths, [command.payload.actionId]: { ...path, subpaths: nextSubpaths } },
             updatedAt: now
           }
         }

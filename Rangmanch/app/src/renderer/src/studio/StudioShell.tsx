@@ -31,8 +31,8 @@ import { useEffect, useState, type JSX } from 'react'
 import type { McpActionLogEntry } from '../../../main/mcp/server'
 import type { RangmanchBridge } from '../../../preload/index'
 import { BUILTIN_BRUSHES } from '../../../shared/brushes'
-import { fitPathFromPoints } from '../../../shared/paths'
-import type { Project, StrokePoint } from '../../../shared/schema'
+import { findNeighboringSegments, fitPathFromPoints } from '../../../shared/paths'
+import type { PathData, Project, StrokePoint } from '../../../shared/schema'
 import type { SelectionShape } from '../../../shared/selection'
 import { StudioCanvas, type SelectionToolMode } from '../canvas/StudioCanvas'
 import { AIActivityPanel } from '../components/AIActivityPanel'
@@ -209,13 +209,24 @@ export function StudioShell({
   const [manchMode, setManchMode] = useState(false)
   const [selectedBoneId, setSelectedBoneId] = useState<string | null>(null)
   const [selectedPathId, setSelectedPathId] = useState<string | null>(null)
+  const [selectedPathIds, setSelectedPathIds] = useState<string[]>([])
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
+  const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([])
   const [selectedSegment, setSelectedSegment] = useState<{
     actionId: string
     subpathIndex: number
     segmentIndex: number
   } | null>(null)
   const [selectedTextId, setSelectedTextId] = useState<string | null>(null)
+  const [clipboardPaths, setClipboardPaths] = useState<PathData[]>([])
+  const [contextMenu, setContextMenu] = useState<{
+    clientX: number
+    clientY: number
+    canvasX: number
+    canvasY: number
+    kind: 'node' | 'segment' | 'object' | 'empty'
+    segmentT?: number
+  } | null>(null)
   const [previousColor, setPreviousColor] = useState(brushColor)
   const [timelineOpen, setTimelineOpen] = useState(true)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
@@ -334,20 +345,110 @@ export function StudioShell({
         onTogglePlay()
       } else if (e.key === '0') {
         fitView()
-      } else if (e.key === 'Delete' || (e.key === 'Backspace' && activeTool !== 'pen')) {
-        if (activeTool === 'arrow' && selectedPathId && activeCelId) {
+      } else if (e.key === 'Escape') {
+        setContextMenu(null)
+        if (activeTool === 'arrow') {
+          setSelectedPathIds([])
+          setSelectedPathId(null)
+        } else if (activeTool === 'node') {
+          setSelectedNodeIds([])
+          setSelectedNodeId(null)
+          setSelectedSegment(null)
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+        e.preventDefault()
+        if (activeTool === 'node' && selectedPathId && project.paths[selectedPathId]) {
+          const allNodes = project.paths[selectedPathId]!.subpaths.flatMap((sp) =>
+            sp.nodes.map((n) => n.id)
+          )
+          setSelectedNodeIds(allNodes)
+          setSelectedNodeId(allNodes[0] ?? null)
+        } else if (activeCelId) {
+          const cel = project.cels[activeCelId]
+          const allPaths = (cel?.actionIds ?? []).filter(
+            (id) => Boolean(project.paths[id]) && !project.paths[id]?.hidden
+          )
+          setSelectedPathIds(allPaths)
+          setSelectedPathId(allPaths[0] ?? null)
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+        const ids = selectedPathIds.length > 0 ? selectedPathIds : selectedPathId ? [selectedPathId] : []
+        if (ids.length > 0 && activeCelId) {
           e.preventDefault()
-          onCommand({ type: 'path.delete', payload: { celId: activeCelId, actionId: selectedPathId } })
+          onCommand({ type: 'path.duplicate', payload: { celId: activeCelId, actionIds: ids, dx: 20, dy: 20 } })
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+        const ids = selectedPathIds.length > 0 ? selectedPathIds : selectedPathId ? [selectedPathId] : []
+        const copied = ids.map((id) => project.paths[id]).filter((p): p is PathData => Boolean(p))
+        if (copied.length > 0) {
+          e.preventDefault()
+          setClipboardPaths(copied)
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'x') {
+        const ids = selectedPathIds.length > 0 ? selectedPathIds : selectedPathId ? [selectedPathId] : []
+        const copied = ids.map((id) => project.paths[id]).filter((p): p is PathData => Boolean(p))
+        if (copied.length > 0 && activeCelId) {
+          e.preventDefault()
+          setClipboardPaths(copied)
+          onCommand({ type: 'path.deleteMany', payload: { celId: activeCelId, actionIds: ids } })
+          setSelectedPathIds([])
+          setSelectedPathId(null)
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
+        if (clipboardPaths.length > 0 && activeCelId) {
+          e.preventDefault()
+          onCommand({ type: 'path.paste', payload: { celId: activeCelId, paths: clipboardPaths, dx: 20, dy: 20 } })
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'g') {
+        const ids = selectedPathIds.length > 0 ? selectedPathIds : selectedPathId ? [selectedPathId] : []
+        if (ids.length > 0) {
+          e.preventDefault()
+          onCommand({ type: 'path.ungroup', payload: { actionIds: ids } })
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g') {
+        const ids = selectedPathIds.length > 0 ? selectedPathIds : selectedPathId ? [selectedPathId] : []
+        if (ids.length >= 2) {
+          e.preventDefault()
+          onCommand({ type: 'path.group', payload: { actionIds: ids } })
+        }
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        const step = e.shiftKey ? 10 : 1
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
+        if (activeTool === 'arrow') {
+          const ids = selectedPathIds.length > 0 ? selectedPathIds : selectedPathId ? [selectedPathId] : []
+          if (ids.length > 0) {
+            e.preventDefault()
+            onCommand({ type: 'path.transform', payload: { actionIds: ids, dx, dy } })
+          }
+        } else if (activeTool === 'node' && selectedPathId) {
+          const nids = selectedNodeIds.length > 0 ? selectedNodeIds : selectedNodeId ? [selectedNodeId] : []
+          if (nids.length > 0) {
+            e.preventDefault()
+            onCommand({ type: 'path.nodesMove', payload: { actionId: selectedPathId, nodeIds: nids, dx, dy } })
+          }
+        }
+      } else if (e.key === 'Delete' || (e.key === 'Backspace' && activeTool !== 'pen')) {
+        const ids = selectedPathIds.length > 0 ? selectedPathIds : selectedPathId ? [selectedPathId] : []
+        if (activeTool === 'arrow' && ids.length > 0 && activeCelId) {
+          e.preventDefault()
+          onCommand({ type: 'path.deleteMany', payload: { celId: activeCelId, actionIds: ids } })
+          setSelectedPathIds([])
           setSelectedPathId(null)
           setSelectedNodeId(null)
+          setSelectedNodeIds([])
           setSelectedSegment(null)
         } else if (activeTool === 'node' && selectedNodeId && selectedPathId && activeCelId) {
           e.preventDefault()
-          onCommand({
-            type: 'path.nodeDelete',
-            payload: { celId: activeCelId, actionId: selectedPathId, nodeId: selectedNodeId }
-          })
+          const nids = selectedNodeIds.length > 0 ? selectedNodeIds : [selectedNodeId]
+          for (const nid of nids) {
+            onCommand({
+              type: 'path.nodeDelete',
+              payload: { celId: activeCelId, actionId: selectedPathId, nodeId: nid }
+            })
+          }
           setSelectedNodeId(null)
+          setSelectedNodeIds([])
         } else if (activeTool === 'node' && selectedSegment && activeCelId) {
           e.preventDefault()
           onCommand({
@@ -368,14 +469,19 @@ export function StudioShell({
   }, [
     activeCelId,
     activeTool,
+    clipboardPaths,
     onCommand,
     onUndo,
     onRedo,
     onSave,
     onOpenProject,
     onTogglePlay,
+    project.cels,
+    project.paths,
     selectedNodeId,
+    selectedNodeIds,
     selectedPathId,
+    selectedPathIds,
     selectedSegment
   ])
 
@@ -631,9 +737,41 @@ export function StudioShell({
                 onChange={setFillGapSize}
               />
             ) : null}
-            {activeTool === 'node' && selectedPathId ? (
+            {activeTool === 'node' ? (
               <div className="rm-topbar-group" role="group" aria-label="Node controls" data-testid="node-controls">
-                {selectedNodeId ? (
+                {(() => {
+                  const selPath = selectedPathId ? project.paths[selectedPathId] : undefined
+                  const nids = new Set(
+                    selectedNodeIds.length > 0 ? selectedNodeIds : selectedNodeId ? [selectedNodeId] : []
+                  )
+                  const neighborCount = selPath
+                    ? selPath.subpaths.reduce((acc, sp) => acc + findNeighboringSegments(sp, nids).length, 0)
+                    : 0
+                  const canAddNode = Boolean(selectedPathId && neighborCount > 0)
+                  return (
+                    <Button
+                      variant="secondary"
+                      data-testid="add-node-btn"
+                      disabled={!canAddNode}
+                      title={
+                        canAddNode
+                          ? 'Add node halfway between selected neighboring nodes'
+                          : 'Disabled: select 2 or more neighboring nodes on the same path'
+                      }
+                      onClick={() => {
+                        if (selectedPathId) {
+                          onCommand({
+                            type: 'path.insertBetweenSelected',
+                            payload: { actionId: selectedPathId, nodeIds: [...nids] }
+                          })
+                        }
+                      }}
+                    >
+                      Add node
+                    </Button>
+                  )
+                })()}
+                {selectedPathId && selectedNodeId ? (
                   <>
                     <Button
                       variant="secondary"
@@ -773,43 +911,85 @@ export function StudioShell({
                 ) : null}
               </div>
             ) : null}
-            {activeTool === 'arrow' && selectedPathId ? (
-              <div className="rm-topbar-group" role="group" aria-label="Path controls">
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    onCommand({
-                      type: 'path.transform',
-                      payload: { actionId: selectedPathId, flipX: true }
-                    })
-                  }
-                >
-                  Flip H
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    onCommand({
-                      type: 'path.transform',
-                      payload: { actionId: selectedPathId, rotationDeg: 15 }
-                    })
-                  }
-                >
-                  Rotate 15°
-                </Button>
-                {activeCelId ? (
-                  <ToolButton
-                    label="Delete path"
-                    icon={<Trash2 size={18} />}
-                    onClick={() => {
-                      onCommand({
-                        type: 'path.delete',
-                        payload: { celId: activeCelId, actionId: selectedPathId }
-                      })
-                      setSelectedPathId(null)
-                    }}
-                  />
-                ) : null}
+            {activeTool === 'arrow' && (selectedPathIds.length > 0 || selectedPathId) ? (
+              <div className="rm-topbar-group" role="group" aria-label="Path controls" data-testid="arrow-controls">
+                {(() => {
+                  const ids = selectedPathIds.length > 0 ? selectedPathIds : selectedPathId ? [selectedPathId] : []
+                  return (
+                    <>
+                      <Button
+                        variant="secondary"
+                        data-testid="arrow-flip-h-btn"
+                        onClick={() =>
+                          onCommand({ type: 'path.transform', payload: { actionIds: ids, flipX: true } })
+                        }
+                      >
+                        Flip H
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        data-testid="arrow-flip-v-btn"
+                        onClick={() =>
+                          onCommand({ type: 'path.transform', payload: { actionIds: ids, flipY: true } })
+                        }
+                      >
+                        Flip V
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        onClick={() =>
+                          onCommand({ type: 'path.transform', payload: { actionIds: ids, rotationDeg: 15 } })
+                        }
+                      >
+                        Rotate 15°
+                      </Button>
+                      {activeCelId ? (
+                        <Button
+                          variant="secondary"
+                          data-testid="arrow-duplicate-btn"
+                          onClick={() =>
+                            onCommand({
+                              type: 'path.duplicate',
+                              payload: { celId: activeCelId, actionIds: ids, dx: 20, dy: 20 }
+                            })
+                          }
+                        >
+                          Duplicate
+                        </Button>
+                      ) : null}
+                      {ids.length >= 2 ? (
+                        <Button
+                          variant="secondary"
+                          data-testid="arrow-group-btn"
+                          onClick={() => onCommand({ type: 'path.group', payload: { actionIds: ids } })}
+                        >
+                          Group
+                        </Button>
+                      ) : null}
+                      {ids.some((id) => Boolean(project.paths[id]?.groupId)) ? (
+                        <Button
+                          variant="secondary"
+                          data-testid="arrow-ungroup-btn"
+                          onClick={() => onCommand({ type: 'path.ungroup', payload: { actionIds: ids } })}
+                        >
+                          Ungroup
+                        </Button>
+                      ) : null}
+                      {activeCelId ? (
+                        <ToolButton
+                          label="Delete path"
+                          data-testid="arrow-delete-btn"
+                          icon={<Trash2 size={18} />}
+                          onClick={() => {
+                            onCommand({ type: 'path.deleteMany', payload: { celId: activeCelId, actionIds: ids } })
+                            setSelectedPathIds([])
+                            setSelectedPathId(null)
+                          }}
+                        />
+                      ) : null}
+                    </>
+                  )
+                })()}
               </div>
             ) : null}
           </div>
@@ -849,14 +1029,19 @@ export function StudioShell({
               manchMode={manchMode}
               selectedBoneId={selectedBoneId}
               selectedPathId={selectedPathId}
+              selectedPathIds={selectedPathIds}
               selectedNodeId={selectedNodeId}
+              selectedNodeIds={selectedNodeIds}
               selectedSegment={selectedSegment}
               selectedTextId={selectedTextId}
               onSelectBone={setSelectedBoneId}
               onSelectPath={setSelectedPathId}
+              onSelectPaths={setSelectedPathIds}
               onSelectNode={setSelectedNodeId}
+              onSelectNodes={setSelectedNodeIds}
               onSelectSegment={setSelectedSegment}
               onSelectText={setSelectedTextId}
+              onOpenContextMenu={(m) => setContextMenu(m)}
               onCommand={onCommand}
               onChangeSelectionShape={setSelectionShape}
               onCommitStroke={(celId, points) => {
@@ -1493,6 +1678,369 @@ export function StudioShell({
         onClose={() => setSettingsOpen(false)}
       />
       <NewProjectDialog open={newProjectOpen} onClose={() => setNewProjectOpen(false)} />
+
+      {contextMenu ? (
+        <div
+          className="rm-menu-dropdown"
+          data-testid="canvas-context-menu"
+          style={{
+            position: 'fixed',
+            left: Math.min(contextMenu.clientX, window.innerWidth - 230),
+            top: Math.min(contextMenu.clientY, window.innerHeight - 320),
+            zIndex: 500
+          }}
+          onMouseLeave={() => setContextMenu(null)}
+        >
+          {(() => {
+            const ids = selectedPathIds.length > 0 ? selectedPathIds : selectedPathId ? [selectedPathId] : []
+            const nids = selectedNodeIds.length > 0 ? selectedNodeIds : selectedNodeId ? [selectedNodeId] : []
+            const close = (): void => setContextMenu(null)
+
+            if (contextMenu.kind === 'node' && selectedPathId) {
+              const selPath = project.paths[selectedPathId]
+              const nSet = new Set(nids)
+              const canAdd = Boolean(selPath?.subpaths.some((sp) => findNeighboringSegments(sp, nSet).length > 0))
+              return (
+                <>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    disabled={!canAdd}
+                    onClick={() => {
+                      onCommand({ type: 'path.insertBetweenSelected', payload: { actionId: selectedPathId, nodeIds: nids } })
+                      close()
+                    }}
+                  >
+                    Add node
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    disabled={!activeCelId || nids.length === 0}
+                    onClick={() => {
+                      if (activeCelId) {
+                        for (const nid of nids) {
+                          onCommand({ type: 'path.nodeDelete', payload: { celId: activeCelId, actionId: selectedPathId, nodeId: nid } })
+                        }
+                        setSelectedNodeId(null)
+                        setSelectedNodeIds([])
+                      }
+                      close()
+                    }}
+                  >
+                    Delete node
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    disabled={!selectedNodeId}
+                    onClick={() => {
+                      if (selectedNodeId) onCommand({ type: 'path.break', payload: { actionId: selectedPathId, nodeId: selectedNodeId } })
+                      close()
+                    }}
+                  >
+                    Break
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    disabled={!selectedNodeId}
+                    onClick={() => {
+                      if (selectedNodeId) onCommand({ type: 'path.nodeKind', payload: { actionId: selectedPathId, nodeId: selectedNodeId, kind: 'corner' } })
+                      close()
+                    }}
+                  >
+                    Corner
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    disabled={!selectedNodeId}
+                    onClick={() => {
+                      if (selectedNodeId) onCommand({ type: 'path.nodeKind', payload: { actionId: selectedPathId, nodeId: selectedNodeId, kind: 'smooth' } })
+                      close()
+                    }}
+                  >
+                    Smooth
+                  </button>
+                </>
+              )
+            }
+
+            if (contextMenu.kind === 'segment' && selectedSegment) {
+              return (
+                <>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    onClick={() => {
+                      onCommand({
+                        type: 'path.nodeInsert',
+                        payload: {
+                          actionId: selectedSegment.actionId,
+                          subpathIndex: selectedSegment.subpathIndex,
+                          segmentIndex: selectedSegment.segmentIndex,
+                          t: contextMenu.segmentT ?? 0.5
+                        }
+                      })
+                      close()
+                    }}
+                  >
+                    Add node here
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    disabled={!activeCelId}
+                    onClick={() => {
+                      if (activeCelId) {
+                        onCommand({
+                          type: 'path.segmentDelete',
+                          payload: {
+                            celId: activeCelId,
+                            actionId: selectedSegment.actionId,
+                            subpathIndex: selectedSegment.subpathIndex,
+                            segmentIndex: selectedSegment.segmentIndex
+                          }
+                        })
+                        setSelectedSegment(null)
+                      }
+                      close()
+                    }}
+                  >
+                    Delete segment
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    onClick={() => {
+                      onCommand({
+                        type: 'path.segmentKind',
+                        payload: {
+                          actionId: selectedSegment.actionId,
+                          subpathIndex: selectedSegment.subpathIndex,
+                          segmentIndex: selectedSegment.segmentIndex,
+                          kind: 'straight'
+                        }
+                      })
+                      close()
+                    }}
+                  >
+                    Make straight
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    onClick={() => {
+                      onCommand({
+                        type: 'path.segmentKind',
+                        payload: {
+                          actionId: selectedSegment.actionId,
+                          subpathIndex: selectedSegment.subpathIndex,
+                          segmentIndex: selectedSegment.segmentIndex,
+                          kind: 'curve'
+                        }
+                      })
+                      close()
+                    }}
+                  >
+                    Make curve
+                  </button>
+                </>
+              )
+            }
+
+            if (contextMenu.kind === 'object' && ids.length > 0) {
+              return (
+                <>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    disabled={!activeCelId}
+                    onClick={() => {
+                      const copied = ids.map((id) => project.paths[id]).filter((p): p is PathData => Boolean(p))
+                      setClipboardPaths(copied)
+                      if (activeCelId) onCommand({ type: 'path.deleteMany', payload: { celId: activeCelId, actionIds: ids } })
+                      setSelectedPathIds([])
+                      setSelectedPathId(null)
+                      close()
+                    }}
+                  >
+                    Cut
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    onClick={() => {
+                      const copied = ids.map((id) => project.paths[id]).filter((p): p is PathData => Boolean(p))
+                      setClipboardPaths(copied)
+                      close()
+                    }}
+                  >
+                    Copy
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    disabled={clipboardPaths.length === 0 || !activeCelId}
+                    onClick={() => {
+                      if (activeCelId) onCommand({ type: 'path.paste', payload: { celId: activeCelId, paths: clipboardPaths, dx: 20, dy: 20 } })
+                      close()
+                    }}
+                  >
+                    Paste
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    disabled={!activeCelId}
+                    onClick={() => {
+                      if (activeCelId) onCommand({ type: 'path.duplicate', payload: { celId: activeCelId, actionIds: ids, dx: 20, dy: 20 } })
+                      close()
+                    }}
+                  >
+                    Duplicate
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    disabled={!activeCelId}
+                    onClick={() => {
+                      if (activeCelId) onCommand({ type: 'path.deleteMany', payload: { celId: activeCelId, actionIds: ids } })
+                      setSelectedPathIds([])
+                      setSelectedPathId(null)
+                      close()
+                    }}
+                  >
+                    Delete
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    disabled={ids.length < 2}
+                    onClick={() => {
+                      onCommand({ type: 'path.group', payload: { actionIds: ids } })
+                      close()
+                    }}
+                  >
+                    Group
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    disabled={!ids.some((id) => Boolean(project.paths[id]?.groupId))}
+                    onClick={() => {
+                      onCommand({ type: 'path.ungroup', payload: { actionIds: ids } })
+                      close()
+                    }}
+                  >
+                    Ungroup
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    onClick={() => {
+                      onCommand({ type: 'path.transform', payload: { actionIds: ids, flipX: true } })
+                      close()
+                    }}
+                  >
+                    Flip horizontal
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    onClick={() => {
+                      onCommand({ type: 'path.transform', payload: { actionIds: ids, flipY: true } })
+                      close()
+                    }}
+                  >
+                    Flip vertical
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    disabled={!activeCelId}
+                    onClick={() => {
+                      if (activeCelId) onCommand({ type: 'path.reorder', payload: { celId: activeCelId, actionIds: ids, position: 'front' } })
+                      close()
+                    }}
+                  >
+                    Bring to front
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    disabled={!activeCelId}
+                    onClick={() => {
+                      if (activeCelId) onCommand({ type: 'path.reorder', payload: { celId: activeCelId, actionIds: ids, position: 'back' } })
+                      close()
+                    }}
+                  >
+                    Send to back
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    onClick={() => {
+                      const anyLocked = ids.some((id) => project.paths[id]?.locked)
+                      onCommand({ type: 'path.setFlags', payload: { actionIds: ids, locked: !anyLocked } })
+                      close()
+                    }}
+                  >
+                    Lock / Unlock
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-menu-item"
+                    onClick={() => {
+                      onCommand({ type: 'path.setFlags', payload: { actionIds: ids, hidden: true } })
+                      setSelectedPathIds([])
+                      setSelectedPathId(null)
+                      close()
+                    }}
+                  >
+                    Hide
+                  </button>
+                </>
+              )
+            }
+
+            return (
+              <>
+                <button
+                  type="button"
+                  className="rm-menu-item"
+                  disabled={clipboardPaths.length === 0 || !activeCelId}
+                  onClick={() => {
+                    if (activeCelId) onCommand({ type: 'path.paste', payload: { celId: activeCelId, paths: clipboardPaths, dx: 20, dy: 20 } })
+                    close()
+                  }}
+                >
+                  Paste
+                </button>
+                <button
+                  type="button"
+                  className="rm-menu-item"
+                  disabled={!activeCelId}
+                  onClick={() => {
+                    if (activeCelId) {
+                      const cel = project.cels[activeCelId]
+                      const allPaths = (cel?.actionIds ?? []).filter(
+                        (id) => Boolean(project.paths[id]) && !project.paths[id]?.hidden
+                      )
+                      setSelectedPathIds(allPaths)
+                      setSelectedPathId(allPaths[0] ?? null)
+                    }
+                    close()
+                  }}
+                >
+                  Select all
+                </button>
+              </>
+            )
+          })()}
+        </div>
+      ) : null}
 
       <footer className="rm-statusbar" data-testid="studio-statusbar">
         <div className="rm-statusbar-group">

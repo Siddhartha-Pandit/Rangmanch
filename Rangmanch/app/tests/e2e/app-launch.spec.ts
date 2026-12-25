@@ -206,6 +206,18 @@ test('Start screen, New project presets, and Studio shell in light and dark them
           await window.mouse.click(penCanvasBox.x + 160, penCanvasBox.y + 120)
           await window.keyboard.press('Enter')
         }
+        // Arrow tool transform box & right-click context menu
+        await window.getByTestId('tool-arrow').click()
+        await expect(window.getByTestId('arrow-transform-box')).toBeVisible()
+        await window.keyboard.press('ArrowRight')
+        if (penCanvasBox) {
+          await window.mouse.click(penCanvasBox.x + 80, penCanvasBox.y + 80, { button: 'right' })
+          await expect(window.getByTestId('canvas-context-menu')).toBeVisible()
+          await window.keyboard.press('Escape')
+        }
+        // Node tool Add node button (disabled when < 2 neighboring nodes)
+        await window.getByTestId('tool-node').click()
+        await expect(window.getByTestId('add-node-btn')).toBeDisabled()
         await window.getByTestId('tool-rect').click()
         await window.getByTestId('tool-shape-builder').click()
         await window.getByTestId('tool-live-paint').click()

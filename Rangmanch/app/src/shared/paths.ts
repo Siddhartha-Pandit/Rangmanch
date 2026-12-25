@@ -601,3 +601,120 @@ export function fitPathFromPoints(
     widthProfile
   }
 }
+
+export function findNeighboringSegments(subpath: Subpath, selectedNodeIds: Set<string>): number[] {
+  const n = subpath.nodes.length
+  if (n < 2) return []
+  const segCount = subpath.closed ? n : n - 1
+  const segs: number[] = []
+  for (let s = 0; s < segCount; s++) {
+    const a = subpath.nodes[s]!
+    const b = subpath.nodes[(s + 1) % n]!
+    if (selectedNodeIds.has(a.id) && selectedNodeIds.has(b.id)) {
+      segs.push(s)
+    }
+  }
+  return segs
+}
+
+export function insertMidpointsInSelectedSegments(
+  subpath: Subpath,
+  selectedNodeIds: Set<string>,
+  makeId: () => string
+): { subpath: Subpath; insertedIds: string[] } {
+  const segs = findNeighboringSegments(subpath, selectedNodeIds)
+  if (segs.length === 0) return { subpath, insertedIds: [] }
+  let current = subpath
+  const insertedIds: string[] = []
+  // Insert in reverse order so earlier segment indices remain valid
+  for (let i = segs.length - 1; i >= 0; i--) {
+    const nid = makeId()
+    insertedIds.unshift(nid)
+    current = insertNodeInSubpath(
+      current,
+      segs[i]!,
+      0.5,
+      nid as `${string}-${string}-${string}-${string}-${string}`
+    )
+  }
+  return { subpath: current, insertedIds }
+}
+
+export function bendSegmentInSubpath(
+  subpath: Subpath,
+  segIndex: number,
+  t: number,
+  dx: number,
+  dy: number
+): Subpath {
+  const nodes = [...subpath.nodes]
+  const n = nodes.length
+  const segCount = subpath.closed ? n : n - 1
+  if (segIndex < 0 || segIndex >= segCount) return subpath
+  const nextIdx = (segIndex + 1) % n
+  const n0 = nodes[segIndex]!
+  const n1 = nodes[nextIdx]!
+
+  const tc = Math.max(0.1, Math.min(0.9, t))
+  const mt = 1 - tc
+  const w1 = 3 * mt * mt * tc
+  const w2 = 3 * mt * tc * tc
+  const denom = Math.max(1e-5, w1 * w1 + w2 * w2)
+
+  const dp1x = (w1 / denom) * dx
+  const dp1y = (w1 / denom) * dy
+  const dp2x = (w2 / denom) * dx
+  const dp2y = (w2 / denom) * dy
+
+  nodes[segIndex] = {
+    ...n0,
+    outX: n0.outX + dp1x,
+    outY: n0.outY + dp1y
+  }
+  nodes[nextIdx] = {
+    ...n1,
+    inX: n1.inX + dp2x,
+    inY: n1.inY + dp2y
+  }
+  return { ...subpath, nodes }
+}
+
+export function setSegmentKindInSubpath(
+  subpath: Subpath,
+  segIndex: number,
+  kind: 'straight' | 'curve'
+): Subpath {
+  const nodes = [...subpath.nodes]
+  const n = nodes.length
+  const segCount = subpath.closed ? n : n - 1
+  if (segIndex < 0 || segIndex >= segCount) return subpath
+  const nextIdx = (segIndex + 1) % n
+  const n0 = nodes[segIndex]!
+  const n1 = nodes[nextIdx]!
+
+  if (kind === 'straight') {
+    nodes[segIndex] = { ...n0, outX: 0, outY: 0 }
+    nodes[nextIdx] = { ...n1, inX: 0, inY: 0 }
+    return { ...subpath, nodes }
+  }
+
+  const vx = (n1.x - n0.x) / 3
+  const vy = (n1.y - n0.y) / 3
+  const outZero = Math.hypot(n0.outX, n0.outY) < 0.01
+  const inZero = Math.hypot(n1.inX, n1.inY) < 0.01
+  nodes[segIndex] = outZero ? { ...n0, outX: vx, outY: vy } : n0
+  nodes[nextIdx] = inZero ? { ...n1, inX: -vx, inY: -vy } : n1
+  return { ...subpath, nodes }
+}
+
+export function boundsInsideRect(
+  bounds: { minX: number; minY: number; maxX: number; maxY: number },
+  rect: { x: number; y: number; width: number; height: number }
+): boolean {
+  return (
+    bounds.minX >= rect.x &&
+    bounds.maxX <= rect.x + rect.width &&
+    bounds.minY >= rect.y &&
+    bounds.maxY <= rect.y + rect.height
+  )
+}

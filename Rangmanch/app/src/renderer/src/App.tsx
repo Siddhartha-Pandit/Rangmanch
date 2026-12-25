@@ -216,6 +216,11 @@ export function App(): JSX.Element {
               }
               return
             }
+            if (name.startsWith('path.')) {
+              const res = store.dispatchCommand({ type: name, source: 'ai', payload: args })
+              await bridge.sendMcpToolResult(reqId, res)
+              return
+            }
             await bridge.sendMcpToolResult(reqId, { ok: false, error: `Unknown tool: ${name}` })
           } catch (err) {
             await bridge.sendMcpToolResult(reqId, {

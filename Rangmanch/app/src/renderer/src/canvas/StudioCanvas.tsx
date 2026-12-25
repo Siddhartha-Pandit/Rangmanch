@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type PointerEvent } from 'react'
 import { evaluateCameraAtFrame, evaluateLayerAtFrame } from '../../../shared/keyframes'
 import {
+  boundsInsideRect,
   createEllipsePath,
   createPolygonPath,
   createRectPath,
@@ -50,14 +51,26 @@ export interface StudioCanvasProps {
   manchMode?: boolean
   selectedBoneId?: string | null
   selectedPathId?: string | null
+  selectedPathIds?: string[]
   selectedNodeId?: string | null
+  selectedNodeIds?: string[]
   selectedSegment?: { actionId: string; subpathIndex: number; segmentIndex: number } | null
   selectedTextId?: string | null
   onSelectBone?: (boneId: string) => void
   onSelectPath?: (pathId: string | null) => void
+  onSelectPaths?: (pathIds: string[]) => void
   onSelectNode?: (nodeId: string | null) => void
+  onSelectNodes?: (nodeIds: string[]) => void
   onSelectSegment?: (seg: { actionId: string; subpathIndex: number; segmentIndex: number } | null) => void
   onSelectText?: (textId: string | null) => void
+  onOpenContextMenu?: (menu: {
+    clientX: number
+    clientY: number
+    canvasX: number
+    canvasY: number
+    kind: 'node' | 'segment' | 'object' | 'empty'
+    segmentT?: number
+  }) => void
   onCommand?: (command: unknown) => { ok: boolean; error?: string }
   onChangeSelectionShape: (shape: SelectionShape | null) => void
   onCommitStroke: (celId: string, points: StrokePoint[]) => { ok: boolean; error?: string }
@@ -117,14 +130,19 @@ export function StudioCanvas({
   manchMode = false,
   selectedBoneId = null,
   selectedPathId = null,
+  selectedPathIds = [],
   selectedNodeId = null,
+  selectedNodeIds = [],
   selectedSegment = null,
   selectedTextId = null,
   onSelectBone,
   onSelectPath,
+  onSelectPaths,
   onSelectNode,
+  onSelectNodes,
   onSelectSegment,
   onSelectText,
+  onOpenContextMenu,
   onCommand,
   onChangeSelectionShape,
   onCommitStroke,
@@ -142,10 +160,16 @@ export function StudioCanvas({
   const lassoPointsRef = useRef<Array<{ x: number; y: number }>>([])
   const strokeStartMsRef = useRef<number>(0)
   const pathDragRef = useRef<
-    | { kind: 'move-path'; pathId: string; lastX: number; lastY: number }
-    | { kind: 'move-node'; pathId: string; nodeId: string; part: 'anchor' | 'in' | 'out'; lastX: number; lastY: number }
+    | { kind: 'move-path'; pathIds: string[]; lastX: number; lastY: number }
+    | { kind: 'scale-path'; pathIds: string[]; pivotX: number; pivotY: number; lastDist: number; lastW: number; lastH: number; shift: boolean }
+    | { kind: 'rotate-path'; pathIds: string[]; pivotX: number; pivotY: number; lastAngleDeg: number }
+    | { kind: 'move-node'; pathId: string; nodeId: string; nodeIds: string[]; part: 'anchor' | 'in' | 'out'; lastX: number; lastY: number }
+    | { kind: 'bend-segment'; pathId: string; subpathIndex: number; segmentIndex: number; t: number; lastX: number; lastY: number }
+    | { kind: 'marquee'; tool: 'arrow' | 'node'; startX: number; startY: number; curX: number; curY: number; additive: boolean }
     | null
   >(null)
+  const [marqueeRect, setMarqueeRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
+  const [hoverSegment, setHoverSegment] = useState<{ actionId: string; subpathIndex: number; segmentIndex: number } | null>(null)
   const penNodesRef = useRef<PathNode[]>([])
   const penDragNodeIdxRef = useRef<number | null>(null)
   const penContinuingRef = useRef<{ actionId: string; subpathIndex: number } | null>(null)
@@ -222,7 +246,7 @@ export function StudioCanvas({
             rawPath && rig && weights.length > 0
               ? deformPathData(actionId, rawPath, rig, weights, project.keyframes, currentFrame)
               : rawPath
-          if (pathData && pathData.stroke && pathData.stroke.size > 0) {
+          if (pathData && !pathData.hidden && pathData.stroke && pathData.stroke.size > 0) {
             for (const sp of pathData.subpaths) {
               const pts = flattenSubpath(sp, pathData.widthProfile, pathData.stroke.ends)
               if (pts.length >= 2) {
@@ -321,7 +345,7 @@ export function StudioCanvas({
       for (const actionId of cel.actionIds) {
         const action = project.actions[actionId]
         const pathData = project.paths?.[actionId]
-        if (action?.type === 'path' && pathData) {
+        if (action?.type === 'path' && pathData && !pathData.hidden) {
           items.push({ actionId, celId: cel.id, path: pathData })
         }
       }
@@ -419,6 +443,28 @@ export function StudioCanvas({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [activeTool, commitPenDraft, updateSnapHighlight])
+
+  const effectiveSelectedPathIds = useMemo(
+    () => (selectedPathIds.length > 0 ? selectedPathIds : selectedPathId ? [selectedPathId] : []),
+    [selectedPathIds, selectedPathId]
+  )
+
+  const selectedPathsBounds = useMemo(() => {
+    const items = visiblePaths.filter((v) => effectiveSelectedPathIds.includes(v.actionId))
+    if (items.length === 0) return null
+    let minX = Infinity
+    let minY = Infinity
+    let maxX = -Infinity
+    let maxY = -Infinity
+    for (const item of items) {
+      const b = getPathBounds(item.path)
+      if (b.minX < minX) minX = b.minX
+      if (b.minY < minY) minY = b.minY
+      if (b.maxX > maxX) maxX = b.maxX
+      if (b.maxY > maxY) maxY = b.maxY
+    }
+    return { minX, minY, maxX, maxY }
+  }, [visiblePaths, effectiveSelectedPathIds])
 
   const selectedPathItem = useMemo(
     () => visiblePaths.find((item) => item.actionId === selectedPathId) ?? null,
@@ -612,25 +658,107 @@ export function StudioCanvas({
     }
 
     if (activeTool === 'arrow') {
+      if (e.button === 2) return
       const pt = toCanvasPoint(e)
-      for (let i = visiblePaths.length - 1; i >= 0; i--) {
-        const item = visiblePaths[i]!
-        if (hitTestPath(item.path, pt.x, pt.y, 12)) {
-          onSelectPath?.(item.actionId)
-          onSelectNode?.(null)
+      const additive = e.shiftKey || e.ctrlKey || e.metaKey
+      const handleThresh = Math.max(12, project.width / 100)
+
+      // Check scale/rotate handles on current selection box
+      if (selectedPathsBounds && effectiveSelectedPathIds.length > 0) {
+        const b = selectedPathsBounds
+        const cx = (b.minX + b.maxX) / 2
+        const cy = (b.minY + b.maxY) / 2
+        const rotY = b.minY - Math.max(24, project.height / 35)
+        if (Math.hypot(pt.x - cx, pt.y - rotY) <= handleThresh) {
           e.currentTarget.setPointerCapture(e.pointerId)
-          pathDragRef.current = { kind: 'move-path', pathId: item.actionId, lastX: pt.x, lastY: pt.y }
+          pathDragRef.current = {
+            kind: 'rotate-path',
+            pathIds: [...effectiveSelectedPathIds],
+            pivotX: cx,
+            pivotY: cy,
+            lastAngleDeg: (Math.atan2(pt.y - cy, pt.x - cx) * 180) / Math.PI
+          }
+          setIsDrawing(true)
+          return
+        }
+        const corners = [
+          { x: b.minX, y: b.minY },
+          { x: b.maxX, y: b.minY },
+          { x: b.maxX, y: b.maxY },
+          { x: b.minX, y: b.maxY }
+        ]
+        if (corners.some((c) => Math.hypot(pt.x - c.x, pt.y - c.y) <= handleThresh)) {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          pathDragRef.current = {
+            kind: 'scale-path',
+            pathIds: [...effectiveSelectedPathIds],
+            pivotX: cx,
+            pivotY: cy,
+            lastDist: Math.max(4, Math.hypot(pt.x - cx, pt.y - cy)),
+            lastW: Math.max(4, Math.abs(pt.x - cx)),
+            lastH: Math.max(4, Math.abs(pt.y - cy)),
+            shift: e.shiftKey
+          }
           setIsDrawing(true)
           return
         }
       }
-      onSelectPath?.(null)
-      onSelectNode?.(null)
+
+      for (let i = visiblePaths.length - 1; i >= 0; i--) {
+        const item = visiblePaths[i]!
+        if (hitTestPath(item.path, pt.x, pt.y, 12)) {
+          const groupPeers = item.path.groupId
+            ? visiblePaths.filter((v) => v.path.groupId === item.path.groupId).map((v) => v.actionId)
+            : [item.actionId]
+          let nextSel: string[]
+          if (additive) {
+            const already = effectiveSelectedPathIds.includes(item.actionId)
+            nextSel = already
+              ? effectiveSelectedPathIds.filter((id) => !groupPeers.includes(id))
+              : [...new Set([...effectiveSelectedPathIds, ...groupPeers])]
+          } else if (effectiveSelectedPathIds.includes(item.actionId)) {
+            nextSel = effectiveSelectedPathIds
+          } else {
+            nextSel = groupPeers
+          }
+          onSelectPaths?.(nextSel)
+          onSelectPath?.(nextSel[0] ?? null)
+          onSelectNode?.(null)
+          onSelectNodes?.([])
+          if (nextSel.length > 0) {
+            e.currentTarget.setPointerCapture(e.pointerId)
+            pathDragRef.current = { kind: 'move-path', pathIds: nextSel, lastX: pt.x, lastY: pt.y }
+            setIsDrawing(true)
+          }
+          return
+        }
+      }
+
+      if (!additive) {
+        onSelectPaths?.([])
+        onSelectPath?.(null)
+        onSelectNode?.(null)
+        onSelectNodes?.([])
+      }
+      e.currentTarget.setPointerCapture(e.pointerId)
+      pathDragRef.current = {
+        kind: 'marquee',
+        tool: 'arrow',
+        startX: pt.x,
+        startY: pt.y,
+        curX: pt.x,
+        curY: pt.y,
+        additive
+      }
+      setMarqueeRect({ x: pt.x, y: pt.y, width: 0, height: 0 })
+      setIsDrawing(true)
       return
     }
 
     if (activeTool === 'node') {
+      if (e.button === 2) return
       const pt = toCanvasPoint(e)
+      const additive = e.shiftKey || e.ctrlKey || e.metaKey
       const hitThreshold = Math.max(10, project.width / 120)
       if (selectedPathItem) {
         for (const sp of selectedPathItem.path.subpaths) {
@@ -639,11 +767,13 @@ export function StudioCanvas({
             const hasOut = Math.abs(node.outX) > 0.01 || Math.abs(node.outY) > 0.01
             if (hasIn && Math.hypot(node.x + node.inX - pt.x, node.y + node.inY - pt.y) <= hitThreshold) {
               onSelectNode?.(node.id)
+              onSelectNodes?.([node.id])
               e.currentTarget.setPointerCapture(e.pointerId)
               pathDragRef.current = {
                 kind: 'move-node',
                 pathId: selectedPathItem.actionId,
                 nodeId: node.id,
+                nodeIds: [node.id],
                 part: 'in',
                 lastX: pt.x,
                 lastY: pt.y
@@ -653,11 +783,13 @@ export function StudioCanvas({
             }
             if (hasOut && Math.hypot(node.x + node.outX - pt.x, node.y + node.outY - pt.y) <= hitThreshold) {
               onSelectNode?.(node.id)
+              onSelectNodes?.([node.id])
               e.currentTarget.setPointerCapture(e.pointerId)
               pathDragRef.current = {
                 kind: 'move-node',
                 pathId: selectedPathItem.actionId,
                 nodeId: node.id,
+                nodeIds: [node.id],
                 part: 'out',
                 lastX: pt.x,
                 lastY: pt.y
@@ -666,18 +798,32 @@ export function StudioCanvas({
               return
             }
             if (Math.hypot(node.x - pt.x, node.y - pt.y) <= hitThreshold) {
-              onSelectNode?.(node.id)
-              onSelectSegment?.(null)
-              e.currentTarget.setPointerCapture(e.pointerId)
-              pathDragRef.current = {
-                kind: 'move-node',
-                pathId: selectedPathItem.actionId,
-                nodeId: node.id,
-                part: 'anchor',
-                lastX: pt.x,
-                lastY: pt.y
+              let nextNodes: string[]
+              if (additive) {
+                nextNodes = selectedNodeIds.includes(node.id)
+                  ? selectedNodeIds.filter((id) => id !== node.id)
+                  : [...selectedNodeIds, node.id]
+              } else if (selectedNodeIds.includes(node.id)) {
+                nextNodes = selectedNodeIds
+              } else {
+                nextNodes = [node.id]
               }
-              setIsDrawing(true)
+              onSelectNode?.(nextNodes[0] ?? null)
+              onSelectNodes?.(nextNodes)
+              onSelectSegment?.(null)
+              if (nextNodes.length > 0) {
+                e.currentTarget.setPointerCapture(e.pointerId)
+                pathDragRef.current = {
+                  kind: 'move-node',
+                  pathId: selectedPathItem.actionId,
+                  nodeId: node.id,
+                  nodeIds: nextNodes,
+                  part: 'anchor',
+                  lastX: pt.x,
+                  lastY: pt.y
+                }
+                setIsDrawing(true)
+              }
               return
             }
           }
@@ -691,13 +837,16 @@ export function StudioCanvas({
       )
       if (anyNodeHit) {
         onSelectPath?.(anyNodeHit.actionId)
+        onSelectPaths?.([anyNodeHit.actionId])
         onSelectNode?.(anyNodeHit.node.id)
+        onSelectNodes?.([anyNodeHit.node.id])
         onSelectSegment?.(null)
         e.currentTarget.setPointerCapture(e.pointerId)
         pathDragRef.current = {
           kind: 'move-node',
           pathId: anyNodeHit.actionId,
           nodeId: anyNodeHit.node.id,
+          nodeIds: [anyNodeHit.node.id],
           part: 'anchor',
           lastX: pt.x,
           lastY: pt.y
@@ -713,25 +862,44 @@ export function StudioCanvas({
       )
       if (segHit) {
         onSelectPath?.(segHit.actionId)
+        onSelectPaths?.([segHit.actionId])
         onSelectNode?.(null)
+        onSelectNodes?.([])
         onSelectSegment?.({
           actionId: segHit.actionId,
           subpathIndex: segHit.subpathIndex,
           segmentIndex: segHit.segmentIndex
         })
+        e.currentTarget.setPointerCapture(e.pointerId)
+        pathDragRef.current = {
+          kind: 'bend-segment',
+          pathId: segHit.actionId,
+          subpathIndex: segHit.subpathIndex,
+          segmentIndex: segHit.segmentIndex,
+          t: segHit.t,
+          lastX: pt.x,
+          lastY: pt.y
+        }
+        setIsDrawing(true)
         return
       }
-      for (let i = visiblePaths.length - 1; i >= 0; i--) {
-        const item = visiblePaths[i]!
-        if (hitTestPath(item.path, pt.x, pt.y, 12)) {
-          onSelectPath?.(item.actionId)
-          onSelectNode?.(null)
-          onSelectSegment?.(null)
-          return
-        }
+      if (!additive) {
+        onSelectNode?.(null)
+        onSelectNodes?.([])
+        onSelectSegment?.(null)
       }
-      onSelectNode?.(null)
-      onSelectSegment?.(null)
+      e.currentTarget.setPointerCapture(e.pointerId)
+      pathDragRef.current = {
+        kind: 'marquee',
+        tool: 'node',
+        startX: pt.x,
+        startY: pt.y,
+        curX: pt.x,
+        curY: pt.y,
+        additive
+      }
+      setMarqueeRect({ x: pt.x, y: pt.y, width: 0, height: 0 })
+      setIsDrawing(true)
       return
     }
 
@@ -1025,6 +1193,26 @@ export function StudioCanvas({
       updateSnapHighlight(snap ? { x: snap.node.x, y: snap.node.y } : null)
     }
 
+    if (activeTool === 'node' && !isDrawing) {
+      const segHit = findNearestSegmentHit(
+        visiblePaths.map((v) => ({ actionId: v.actionId, path: v.path })),
+        pt.x,
+        pt.y,
+        getSnapThreshold()
+      )
+      if (segHit) {
+        setHoverSegment({
+          actionId: segHit.actionId,
+          subpathIndex: segHit.subpathIndex,
+          segmentIndex: segHit.segmentIndex
+        })
+      } else if (hoverSegment) {
+        setHoverSegment(null)
+      }
+    } else if (hoverSegment) {
+      setHoverSegment(null)
+    }
+
     if (activeTool === 'shapeBuilder' && !isDrawing) {
       const idx = planarRegions.findIndex((r) => pointInPolygon(pt, r.polygon))
       if (idx !== hoverRegionIdx) setHoverRegionIdx(idx === -1 ? null : idx)
@@ -1039,13 +1227,89 @@ export function StudioCanvas({
     }
     if (pathDragRef.current) {
       const drag = pathDragRef.current
+      if (drag.kind === 'marquee') {
+        drag.curX = pt.x
+        drag.curY = pt.y
+        setMarqueeRect({
+          x: Math.min(drag.startX, pt.x),
+          y: Math.min(drag.startY, pt.y),
+          width: Math.abs(pt.x - drag.startX),
+          height: Math.abs(pt.y - drag.startY)
+        })
+        return
+      }
+      if (drag.kind === 'scale-path') {
+        const w = Math.max(4, Math.abs(pt.x - drag.pivotX))
+        const h = Math.max(4, Math.abs(pt.y - drag.pivotY))
+        const dist = Math.max(4, Math.hypot(pt.x - drag.pivotX, pt.y - drag.pivotY))
+        const sx = e.shiftKey ? dist / drag.lastDist : w / drag.lastW
+        const sy = e.shiftKey ? dist / drag.lastDist : h / drag.lastH
+        drag.lastDist = dist
+        drag.lastW = w
+        drag.lastH = h
+        if (Math.abs(sx - 1) > 0.002 || Math.abs(sy - 1) > 0.002) {
+          onCommand?.({
+            type: 'path.transform',
+            payload: {
+              actionIds: drag.pathIds,
+              scaleX: Math.max(0.1, Math.min(10, sx)),
+              scaleY: Math.max(0.1, Math.min(10, sy)),
+              pivotX: drag.pivotX,
+              pivotY: drag.pivotY
+            }
+          })
+        }
+        return
+      }
+      if (drag.kind === 'rotate-path') {
+        const angleDeg = (Math.atan2(pt.y - drag.pivotY, pt.x - drag.pivotX) * 180) / Math.PI
+        const delta = angleDeg - drag.lastAngleDeg
+        drag.lastAngleDeg = angleDeg
+        if (Math.abs(delta) > 0.05) {
+          onCommand?.({
+            type: 'path.transform',
+            payload: {
+              actionIds: drag.pathIds,
+              rotationDeg: delta,
+              pivotX: drag.pivotX,
+              pivotY: drag.pivotY
+            }
+          })
+        }
+        return
+      }
+      if (drag.kind === 'bend-segment') {
+        const dx = pt.x - drag.lastX
+        const dy = pt.y - drag.lastY
+        if (Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05) {
+          drag.lastX = pt.x
+          drag.lastY = pt.y
+          onCommand?.({
+            type: 'path.segmentBend',
+            payload: {
+              actionId: drag.pathId,
+              subpathIndex: drag.subpathIndex,
+              segmentIndex: drag.segmentIndex,
+              t: drag.t,
+              dx,
+              dy
+            }
+          })
+        }
+        return
+      }
       const dx = pt.x - drag.lastX
       const dy = pt.y - drag.lastY
       if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
         drag.lastX = pt.x
         drag.lastY = pt.y
         if (drag.kind === 'move-path') {
-          onCommand?.({ type: 'path.transform', payload: { actionId: drag.pathId, dx, dy } })
+          onCommand?.({ type: 'path.transform', payload: { actionIds: drag.pathIds, dx, dy } })
+        } else if (drag.part === 'anchor' && drag.nodeIds.length > 1) {
+          onCommand?.({
+            type: 'path.nodesMove',
+            payload: { actionId: drag.pathId, nodeIds: drag.nodeIds, dx, dy }
+          })
         } else {
           const targetNode = selectedPathItem?.path.subpaths
             .flatMap((sp) => sp.nodes)
@@ -1056,7 +1320,6 @@ export function StudioCanvas({
                 type: 'path.nodeMove',
                 payload: { actionId: drag.pathId, nodeId: drag.nodeId, x: targetNode.x + dx, y: targetNode.y + dy }
               })
-              // Check if dragging an endpoint onto another endpoint to merge
               const draggedPath = project.paths[drag.pathId]
               const isDraggedEnd = draggedPath?.subpaths.some(
                 (sp) => !sp.closed && (sp.nodes[0]?.id === drag.nodeId || sp.nodes[sp.nodes.length - 1]?.id === drag.nodeId)
@@ -1174,6 +1437,46 @@ export function StudioCanvas({
     }
     if (pathDragRef.current) {
       const drag = pathDragRef.current
+      if (drag.kind === 'marquee') {
+        const rect = {
+          x: Math.min(drag.startX, drag.curX),
+          y: Math.min(drag.startY, drag.curY),
+          width: Math.abs(drag.curX - drag.startX),
+          height: Math.abs(drag.curY - drag.startY)
+        }
+        if (rect.width > 4 || rect.height > 4) {
+          if (drag.tool === 'arrow') {
+            const hitIds = visiblePaths
+              .filter((v) => boundsInsideRect(getPathBounds(v.path), rect))
+              .map((v) => v.actionId)
+            const nextIds = drag.additive
+              ? [...new Set([...effectiveSelectedPathIds, ...hitIds])]
+              : hitIds
+            onSelectPaths?.(nextIds)
+            onSelectPath?.(nextIds[0] ?? null)
+          } else if (selectedPathItem) {
+            const hitNodes = selectedPathItem.path.subpaths
+              .flatMap((sp) => sp.nodes)
+              .filter(
+                (n) =>
+                  n.x >= rect.x &&
+                  n.x <= rect.x + rect.width &&
+                  n.y >= rect.y &&
+                  n.y <= rect.y + rect.height
+              )
+              .map((n) => n.id)
+            const nextNodes = drag.additive
+              ? [...new Set([...selectedNodeIds, ...hitNodes])]
+              : hitNodes
+            onSelectNodes?.(nextNodes)
+            onSelectNode?.(nextNodes[0] ?? null)
+          }
+        }
+        setMarqueeRect(null)
+        pathDragRef.current = null
+        setIsDrawing(false)
+        return
+      }
       if (drag.kind === 'move-node' && drag.part === 'anchor' && nodeMergeTargetRef.current && activeCelId) {
         const targ = nodeMergeTargetRef.current
         onCommand?.({
@@ -1187,7 +1490,9 @@ export function StudioCanvas({
           }
         })
         onSelectPath?.(targ.actionId)
+        onSelectPaths?.([targ.actionId])
         onSelectNode?.(targ.node.id)
+        onSelectNodes?.([targ.node.id])
       }
       nodeMergeTargetRef.current = null
       updateSnapHighlight(null)
@@ -1365,11 +1670,128 @@ export function StudioCanvas({
           if (activeTool === 'pen' && penNodesRef.current.length >= 2) {
             e.preventDefault()
             commitPenDraft(false)
+            return
           }
+          if (!onOpenContextMenu) return
+          e.preventDefault()
+          const canvas = canvasRef.current
+          if (!canvas) return
+          const rect = canvas.getBoundingClientRect()
+          const cx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * project.width
+          const cy = ((e.clientY - rect.top) / Math.max(1, rect.height)) * project.height
+          const thresh = getSnapThreshold()
+
+          if (activeTool === 'node') {
+            const nodeHit = findNearestNodeSnap(
+              visiblePaths.map((v) => ({ actionId: v.actionId, path: v.path })),
+              cx,
+              cy,
+              Math.max(10, project.width / 120)
+            )
+            if (nodeHit) {
+              if (!selectedNodeIds.includes(nodeHit.node.id)) {
+                onSelectPath?.(nodeHit.actionId)
+                onSelectPaths?.([nodeHit.actionId])
+                onSelectNode?.(nodeHit.node.id)
+                onSelectNodes?.([nodeHit.node.id])
+              }
+              onOpenContextMenu({
+                clientX: e.clientX,
+                clientY: e.clientY,
+                canvasX: cx,
+                canvasY: cy,
+                kind: 'node'
+              })
+              return
+            }
+            const segHit = findNearestSegmentHit(
+              visiblePaths.map((v) => ({ actionId: v.actionId, path: v.path })),
+              cx,
+              cy,
+              thresh
+            )
+            if (segHit) {
+              onSelectPath?.(segHit.actionId)
+              onSelectPaths?.([segHit.actionId])
+              onSelectNode?.(null)
+              onSelectNodes?.([])
+              onSelectSegment?.({
+                actionId: segHit.actionId,
+                subpathIndex: segHit.subpathIndex,
+                segmentIndex: segHit.segmentIndex
+              })
+              onOpenContextMenu({
+                clientX: e.clientX,
+                clientY: e.clientY,
+                canvasX: cx,
+                canvasY: cy,
+                kind: 'segment',
+                segmentT: segHit.t
+              })
+              return
+            }
+          }
+
+          for (let i = visiblePaths.length - 1; i >= 0; i--) {
+            const item = visiblePaths[i]!
+            if (hitTestPath(item.path, cx, cy, 12)) {
+              if (!effectiveSelectedPathIds.includes(item.actionId)) {
+                onSelectPath?.(item.actionId)
+                onSelectPaths?.([item.actionId])
+              }
+              onOpenContextMenu({
+                clientX: e.clientX,
+                clientY: e.clientY,
+                canvasX: cx,
+                canvasY: cy,
+                kind: 'object'
+              })
+              return
+            }
+          }
+
+          onOpenContextMenu({
+            clientX: e.clientX,
+            clientY: e.clientY,
+            canvasX: cx,
+            canvasY: cy,
+            kind: 'empty'
+          })
         }}
-        onDoubleClick={() => {
+        onDoubleClick={(e) => {
           if (activeTool === 'pen' && activeCelId && penNodesRef.current.length >= 2) {
             commitPenDraft(false)
+            return
+          }
+          if (activeTool === 'node') {
+            const canvas = canvasRef.current
+            if (!canvas) return
+            const rect = canvas.getBoundingClientRect()
+            const cx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * project.width
+            const cy = ((e.clientY - rect.top) / Math.max(1, rect.height)) * project.height
+            const segHit = findNearestSegmentHit(
+              visiblePaths.map((v) => ({ actionId: v.actionId, path: v.path })),
+              cx,
+              cy,
+              getSnapThreshold()
+            )
+            if (segHit) {
+              const newId = globalThis.crypto.randomUUID()
+              onCommand?.({
+                type: 'path.nodeInsert',
+                payload: {
+                  actionId: segHit.actionId,
+                  subpathIndex: segHit.subpathIndex,
+                  segmentIndex: segHit.segmentIndex,
+                  t: segHit.t,
+                  newNodeId: newId
+                }
+              })
+              onSelectPath?.(segHit.actionId)
+              onSelectPaths?.([segHit.actionId])
+              onSelectNode?.(newId)
+              onSelectNodes?.([newId])
+            }
           }
         }}
         onPointerLeave={() => {
@@ -1618,7 +2040,67 @@ export function StudioCanvas({
         </svg>
       ) : null}
 
-      {(activeTool === 'arrow' || activeTool === 'node') && selectedPathItem ? (
+      {marqueeRect ? (
+        <svg
+          viewBox={`0 0 ${project.width} ${project.height}`}
+          data-testid="marquee-selection-box"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none'
+          }}
+        >
+          <rect
+            x={marqueeRect.x}
+            y={marqueeRect.y}
+            width={marqueeRect.width}
+            height={marqueeRect.height}
+            fill="rgba(31, 78, 154, 0.12)"
+            stroke="#1F4E9A"
+            strokeWidth={Math.max(1.5, project.width / 700)}
+            strokeDasharray="6 4"
+          />
+        </svg>
+      ) : null}
+
+      {activeTool === 'node' && (hoverSegment || selectedSegment) ? (
+        <svg
+          viewBox={`0 0 ${project.width} ${project.height}`}
+          data-testid="segment-highlight-overlay"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none'
+          }}
+        >
+          {(() => {
+            const target = hoverSegment ?? selectedSegment!
+            const pItem = visiblePaths.find((v) => v.actionId === target.actionId)
+            const sp = pItem?.path.subpaths[target.subpathIndex]
+            if (!sp || sp.nodes.length < 2) return null
+            const n0 = sp.nodes[target.segmentIndex]
+            const n1 = sp.nodes[(target.segmentIndex + 1) % sp.nodes.length]
+            if (!n0 || !n1) return null
+            const d = `M ${n0.x} ${n0.y} C ${n0.x + n0.outX} ${n0.y + n0.outY}, ${n1.x + n1.inX} ${n1.y + n1.inY}, ${n1.x} ${n1.y}`
+            return (
+              <path
+                d={d}
+                fill="none"
+                stroke="#3B82F6"
+                strokeOpacity={0.75}
+                strokeWidth={Math.max(4, project.width / 320)}
+                strokeLinecap="round"
+              />
+            )
+          })()}
+        </svg>
+      ) : null}
+
+      {((activeTool === 'arrow' && selectedPathsBounds) || (activeTool === 'node' && selectedPathItem)) ? (
         <svg
           viewBox={`0 0 ${project.width} ${project.height}`}
           data-testid="vector-path-overlay"
@@ -1630,33 +2112,74 @@ export function StudioCanvas({
             pointerEvents: 'none'
           }}
         >
-          <path
-            d={pathToSvgD(selectedPathItem.path)}
-            fill="none"
-            stroke="#1F4E9A"
-            strokeWidth={Math.max(1.5, project.width / 800)}
-          />
-          {activeTool === 'arrow'
+          {selectedPathItem ? (
+            <path
+              d={pathToSvgD(selectedPathItem.path)}
+              fill="none"
+              stroke="#1F4E9A"
+              strokeWidth={Math.max(1.5, project.width / 800)}
+            />
+          ) : null}
+          {activeTool === 'arrow' && selectedPathsBounds
             ? (() => {
-                const b = getPathBounds(selectedPathItem.path)
+                const b = selectedPathsBounds
+                const cx = (b.minX + b.maxX) / 2
+                const rotY = b.minY - Math.max(24, project.height / 35)
+                const hr = Math.max(5, project.width / 240)
                 return (
-                  <rect
-                    x={b.minX}
-                    y={b.minY}
-                    width={Math.max(4, b.maxX - b.minX)}
-                    height={Math.max(4, b.maxY - b.minY)}
-                    fill="none"
-                    stroke="#1F4E9A"
-                    strokeWidth={Math.max(1, project.width / 900)}
-                    strokeDasharray="6 4"
-                  />
+                  <g data-testid="arrow-transform-box">
+                    <rect
+                      x={b.minX}
+                      y={b.minY}
+                      width={Math.max(4, b.maxX - b.minX)}
+                      height={Math.max(4, b.maxY - b.minY)}
+                      fill="none"
+                      stroke="#1F4E9A"
+                      strokeWidth={Math.max(1.5, project.width / 800)}
+                      strokeDasharray="6 4"
+                    />
+                    <line
+                      x1={cx}
+                      y1={b.minY}
+                      x2={cx}
+                      y2={rotY}
+                      stroke="#1F4E9A"
+                      strokeWidth={Math.max(1, project.width / 900)}
+                    />
+                    <circle
+                      cx={cx}
+                      cy={rotY}
+                      r={hr}
+                      fill="#FFFFFF"
+                      stroke="#1F4E9A"
+                      strokeWidth={1.5}
+                      data-testid="arrow-rotate-handle"
+                    />
+                    {[
+                      [b.minX, b.minY],
+                      [b.maxX, b.minY],
+                      [b.maxX, b.maxY],
+                      [b.minX, b.maxY]
+                    ].map(([hx, hy], idx) => (
+                      <rect
+                        key={idx}
+                        x={hx! - hr}
+                        y={hy! - hr}
+                        width={hr * 2}
+                        height={hr * 2}
+                        fill="#FFFFFF"
+                        stroke="#1F4E9A"
+                        strokeWidth={1.5}
+                      />
+                    ))}
+                  </g>
                 )
               })()
             : null}
-          {activeTool === 'node'
+          {activeTool === 'node' && selectedPathItem
             ? selectedPathItem.path.subpaths.flatMap((sp) =>
                 sp.nodes.map((node) => {
-                  const isSel = node.id === selectedNodeId
+                  const isSel = node.id === selectedNodeId || selectedNodeIds.includes(node.id)
                   const r = Math.max(4, project.width / 260)
                   const hr = Math.max(3, project.width / 340)
                   const hasIn = Math.abs(node.inX) > 0.01 || Math.abs(node.inY) > 0.01

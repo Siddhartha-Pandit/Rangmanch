@@ -142,9 +142,9 @@ These wait for v2 or later:
 ### Feature 15: Selection and node tools
  
 - **What it does:** edits drawings as paths, in the way Inkscape and Illustrator do.
-- **What the user does:** uses the arrow (V) to select, move, scale, rotate, flip, delete, group and reorder objects. Uses the node tool (A) to drag nodes, curve handles or segments; drag one end node onto another to merge them into one (joining two lines adopts the target line's style); select a node and press Delete (removes the node while keeping the curve shape as closely as possible), click Break (cuts the path at that node without removing anything), or switch corner/smooth; click a segment and press Delete (removes only that segment, opening a closed shape and removing its fill).
+- **What the user does:** uses the arrow (V) to click or marquee-select objects (`Shift`/`Ctrl` to add/remove, `Ctrl+A` select all, `Esc` clear), move/scale (`Shift` keeps proportions)/rotate via box handles, nudge (`Arrow` 1 px, `Shift+Arrow` 10 px), duplicate (`Ctrl+D`), copy/cut/paste, group (`Ctrl+G`), ungroup (`Ctrl+Shift+G`), flip, reorder, lock, hide, and delete (`Delete`). Uses the node tool (A) to select/marquee-select multiple nodes (`Ctrl+A` all nodes) and move them together, drag handles, bend any segment directly (straight segments become curves), highlight segments on hover, double-click a line or select neighboring nodes and click **Add node** to insert midpoints, switch corner/smooth, break/join/merge, or right-click any node/segment/object/empty space for a context menu.
 - **What happens next:** the path redraws with the same brush style, thickness and color.
-- **Edge cases:** a path keeps at least two nodes, otherwise it is removed. Every change can be undone with Ctrl+Z / Cmd+Z. Lasso and freehand selection keep their current behaviour.
+- **Edge cases:** a path keeps at least two nodes, otherwise it is removed. **Add node** is disabled with an explanation when selected nodes are not neighbors. Every change goes through `CommandProcessor` with full Undo/Redo and MCP tool support. Lasso and freehand selection keep their current behaviour.
  
 ### Feature 16: Pen, path brush and shapes
  

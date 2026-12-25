@@ -124,7 +124,10 @@ export const pathDataSchema = z.object({
   subpaths: z.array(subpathSchema).min(1),
   stroke: pathStrokeStyleSchema.nullable(),
   fill: rgbHexColorSchema.nullable().default(null),
-  widthProfile: z.array(widthProfileStopSchema).default([])
+  widthProfile: z.array(widthProfileStopSchema).default([]),
+  groupId: uuidSchema.nullable().optional(),
+  locked: z.boolean().optional(),
+  hidden: z.boolean().optional()
 })
 
 export type PathData = z.infer<typeof pathDataSchema>

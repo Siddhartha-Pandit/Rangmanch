@@ -111,7 +111,32 @@ const MCP_TOOLS: McpToolDefinition[] = [
       },
       required: ['points']
     }
-  }
+  },
+  ...([
+    ['path.transform', 'Move, scale, rotate, or flip one or more paths'],
+    ['path.duplicate', 'Duplicate selected paths'],
+    ['path.paste', 'Paste copied paths onto a cel'],
+    ['path.deleteMany', 'Delete selected paths'],
+    ['path.group', 'Group selected paths'],
+    ['path.ungroup', 'Ungroup selected paths'],
+    ['path.reorder', 'Reorder selected paths (front, forward, backward, back)'],
+    ['path.setFlags', 'Lock/unlock or hide/show selected paths'],
+    ['path.nodesMove', 'Move one or more selected nodes together'],
+    ['path.insertBetweenSelected', 'Add a node halfway between neighboring selected nodes'],
+    ['path.nodeInsert', 'Insert a node on a path segment'],
+    ['path.nodeDelete', 'Delete a node while keeping curve shape'],
+    ['path.nodeKind', 'Switch a node between corner and smooth'],
+    ['path.break', 'Break a path at a node'],
+    ['path.join', 'Join two paths'],
+    ['path.mergeEndNodes', 'Merge two end nodes into one'],
+    ['path.segmentBend', 'Bend a segment between two nodes'],
+    ['path.segmentKind', 'Switch a segment between straight and curve'],
+    ['path.segmentDelete', 'Delete a segment between two nodes']
+  ] as Array<[string, string]>).map(([name, description]) => ({
+    name,
+    description,
+    inputSchema: { type: 'object', additionalProperties: true }
+  }))
 ]
 
 const jsonRpcSchema = z.object({

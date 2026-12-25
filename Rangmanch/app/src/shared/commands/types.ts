@@ -460,14 +460,17 @@ export const pathTransformCommandSchema = z.object({
   type: z.literal('path.transform'),
   source: commandSourceSchema.optional(),
   payload: z.object({
-    actionId: uuidSchema,
+    actionId: uuidSchema.optional(),
+    actionIds: z.array(uuidSchema).min(1).optional(),
     dx: z.number().finite().default(0),
     dy: z.number().finite().default(0),
     scaleX: z.number().finite().positive().default(1),
     scaleY: z.number().finite().positive().default(1),
     rotationDeg: z.number().finite().default(0),
     flipX: z.boolean().default(false),
-    flipY: z.boolean().default(false)
+    flipY: z.boolean().default(false),
+    pivotX: z.number().finite().optional(),
+    pivotY: z.number().finite().optional()
   })
 })
 
@@ -653,6 +656,118 @@ export const pathMergeEndNodesCommandSchema = z.object({
   })
 })
 
+export const pathDuplicateCommandSchema = z.object({
+  type: z.literal('path.duplicate'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    actionIds: z.array(uuidSchema).min(1),
+    dx: z.number().finite().default(20),
+    dy: z.number().finite().default(20)
+  })
+})
+
+export const pathPasteCommandSchema = z.object({
+  type: z.literal('path.paste'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    paths: z.array(pathDataSchema).min(1),
+    dx: z.number().finite().default(20),
+    dy: z.number().finite().default(20)
+  })
+})
+
+export const pathDeleteManyCommandSchema = z.object({
+  type: z.literal('path.deleteMany'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    actionIds: z.array(uuidSchema).min(1)
+  })
+})
+
+export const pathGroupCommandSchema = z.object({
+  type: z.literal('path.group'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionIds: z.array(uuidSchema).min(2),
+    groupId: uuidSchema.optional()
+  })
+})
+
+export const pathUngroupCommandSchema = z.object({
+  type: z.literal('path.ungroup'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionIds: z.array(uuidSchema).min(1)
+  })
+})
+
+export const pathReorderCommandSchema = z.object({
+  type: z.literal('path.reorder'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    celId: uuidSchema,
+    actionIds: z.array(uuidSchema).min(1),
+    position: z.enum(['front', 'forward', 'backward', 'back'])
+  })
+})
+
+export const pathSetFlagsCommandSchema = z.object({
+  type: z.literal('path.setFlags'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionIds: z.array(uuidSchema).min(1),
+    locked: z.boolean().optional(),
+    hidden: z.boolean().optional()
+  })
+})
+
+export const pathNodesMoveCommandSchema = z.object({
+  type: z.literal('path.nodesMove'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionId: uuidSchema,
+    nodeIds: z.array(uuidSchema).min(1),
+    dx: z.number().finite(),
+    dy: z.number().finite()
+  })
+})
+
+export const pathInsertBetweenSelectedCommandSchema = z.object({
+  type: z.literal('path.insertBetweenSelected'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionId: uuidSchema,
+    nodeIds: z.array(uuidSchema).min(2)
+  })
+})
+
+export const pathSegmentBendCommandSchema = z.object({
+  type: z.literal('path.segmentBend'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionId: uuidSchema,
+    subpathIndex: z.number().int().min(0).default(0),
+    segmentIndex: z.number().int().min(0),
+    t: z.number().min(0.05).max(0.95).default(0.5),
+    dx: z.number().finite(),
+    dy: z.number().finite()
+  })
+})
+
+export const pathSegmentKindCommandSchema = z.object({
+  type: z.literal('path.segmentKind'),
+  source: commandSourceSchema.optional(),
+  payload: z.object({
+    actionId: uuidSchema,
+    subpathIndex: z.number().int().min(0).default(0),
+    segmentIndex: z.number().int().min(0),
+    kind: z.enum(['straight', 'curve'])
+  })
+})
+
 export const commandSchema = z.discriminatedUnion('type', [
   addLayerCommandSchema,
   deleteLayerCommandSchema,
@@ -709,7 +824,18 @@ export const commandSchema = z.discriminatedUnion('type', [
   shapeBuilderApplyCommandSchema,
   textToPathsCommandSchema,
   pathSegmentDeleteCommandSchema,
-  pathMergeEndNodesCommandSchema
+  pathMergeEndNodesCommandSchema,
+  pathDuplicateCommandSchema,
+  pathPasteCommandSchema,
+  pathDeleteManyCommandSchema,
+  pathGroupCommandSchema,
+  pathUngroupCommandSchema,
+  pathReorderCommandSchema,
+  pathSetFlagsCommandSchema,
+  pathNodesMoveCommandSchema,
+  pathInsertBetweenSelectedCommandSchema,
+  pathSegmentBendCommandSchema,
+  pathSegmentKindCommandSchema
 ])
 
 export type AppCommand = z.infer<typeof commandSchema>
