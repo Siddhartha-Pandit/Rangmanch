@@ -4,13 +4,14 @@ import { computeFloodFill } from '../../../shared/fill'
 import type { StrokePoint } from '../../../shared/schema'
 
 export interface RenderStroke {
-  mode: 'stroke' | 'erase' | 'smudge' | 'fill'
+  mode: 'stroke' | 'erase' | 'smudge' | 'fill' | 'vectorFill'
   brushId?: string
   seed?: number
   color: string
   size: number
   opacity: number
   points: StrokePoint[]
+  subpathPolygons?: StrokePoint[][]
   fill?: {
     x: number
     y: number
@@ -257,6 +258,7 @@ export class WebGLCanvas {
   private readonly stampBuffer: WebGLBuffer | null = null
   private cacheFbo: WebGLFramebuffer | null = null
   private cacheTex: WebGLTexture | null = null
+  private cacheStencilRbo: WebGLRenderbuffer | null = null
   private cacheWidth = 0
   private cacheHeight = 0
   private cachedStrokesRef: RenderStroke[] | null = null
@@ -268,7 +270,8 @@ export class WebGLCanvas {
       alpha: true,
       antialias: true,
       premultipliedAlpha: false,
-      preserveDrawingBuffer: true
+      preserveDrawingBuffer: true,
+      stencil: true
     })
     this.gl = gl
     if (!gl) {
@@ -374,21 +377,27 @@ export class WebGLCanvas {
       return true
     }
     if (this.cacheTex) gl.deleteTexture(this.cacheTex)
+    if (this.cacheStencilRbo) gl.deleteRenderbuffer(this.cacheStencilRbo)
     if (this.cacheFbo) gl.deleteFramebuffer(this.cacheFbo)
 
     const tex = gl.createTexture()
+    const rbo = gl.createRenderbuffer()
     const fbo = gl.createFramebuffer()
-    if (!tex || !fbo) return false
+    if (!tex || !rbo || !fbo) return false
     gl.bindTexture(gl.TEXTURE_2D, tex)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rbo)
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, w, h)
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, rbo)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     this.cacheTex = tex
+    this.cacheStencilRbo = rbo
     this.cacheFbo = fbo
     this.cacheWidth = w
     this.cacheHeight = h
@@ -512,6 +521,10 @@ export class WebGLCanvas {
     gl.vertexAttribPointer(this.positionLoc, 2, gl.FLOAT, false, 0, 0)
 
     for (const stroke of strokes) {
+      if (stroke.mode === 'vectorFill' && stroke.subpathPolygons && stroke.subpathPolygons.length > 0) {
+        this.renderVectorFill(stroke)
+        continue
+      }
       if (stroke.mode === 'fill' && stroke.fill) {
         this.renderFillAction(canvasWidth, canvasHeight, stroke)
         gl.useProgram(this.program)
@@ -620,6 +633,84 @@ export class WebGLCanvas {
       gl.bufferData(gl.ARRAY_BUFFER, verts, gl.DYNAMIC_DRAW)
       gl.drawArrays(gl.TRIANGLES, 0, verts.length / 2)
     }
+  }
+
+  private renderVectorFill(stroke: RenderStroke): void {
+    const gl = this.gl
+    const polygons = stroke.subpathPolygons
+    if (!gl || !this.program || !this.buffer || !polygons || polygons.length === 0) return
+
+    const triCoords: number[] = []
+    for (const rawPoly of polygons) {
+      // Remove duplicate closing point if present
+      const pts =
+        rawPoly.length > 2 &&
+        Math.hypot(rawPoly[0]!.x - rawPoly[rawPoly.length - 1]!.x, rawPoly[0]!.y - rawPoly[rawPoly.length - 1]!.y) < 0.01
+          ? rawPoly.slice(0, -1)
+          : [...rawPoly]
+      if (pts.length < 3) continue
+
+      // Ensure CCW winding for ear clipping
+      let area2 = 0
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i]!
+        const b = pts[(i + 1) % pts.length]!
+        area2 += a.x * b.y - b.x * a.y
+      }
+      if (area2 < 0) pts.reverse()
+
+      const indices = pts.map((_, i) => i)
+      let guard = pts.length * pts.length
+      while (indices.length > 3 && guard-- > 0) {
+        let earFound = false
+        const m = indices.length
+        for (let i = 0; i < m; i++) {
+          const i0 = indices[(i - 1 + m) % m]!
+          const i1 = indices[i]!
+          const i2 = indices[(i + 1) % m]!
+          const a = pts[i0]!
+          const b = pts[i1]!
+          const c = pts[i2]!
+          const cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+          if (cross <= 1e-6) continue
+
+          let containsOther = false
+          for (let j = 0; j < m; j++) {
+            const idx = indices[j]!
+            if (idx === i0 || idx === i1 || idx === i2) continue
+            const p = pts[idx]!
+            const c1 = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
+            const c2 = (c.x - b.x) * (p.y - b.y) - (c.y - b.y) * (p.x - b.x)
+            const c3 = (a.x - c.x) * (p.y - c.y) - (a.y - c.y) * (p.x - c.x)
+            if (c1 >= 0 && c2 >= 0 && c3 >= 0) {
+              containsOther = true
+              break
+            }
+          }
+          if (!containsOther) {
+            triCoords.push(a.x, a.y, b.x, b.y, c.x, c.y)
+            indices.splice(i, 1)
+            earFound = true
+            break
+          }
+        }
+        if (!earFound) break
+      }
+      if (indices.length === 3) {
+        const a = pts[indices[0]!]!
+        const b = pts[indices[1]!]!
+        const c = pts[indices[2]!]!
+        triCoords.push(a.x, a.y, b.x, b.y, c.x, c.y)
+      }
+    }
+
+    if (triCoords.length === 0) return
+
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+    const [r, g, b, a] = parseHexRgba(stroke.color, stroke.opacity)
+    gl.uniform4f(this.colorLoc, r, g, b, a)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(triCoords), gl.DYNAMIC_DRAW)
+    gl.drawArrays(gl.TRIANGLES, 0, triCoords.length / 2)
   }
 
   private renderSmudgeAction(

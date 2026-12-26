@@ -13,7 +13,9 @@ import {
   getSelectionBoxGroups,
   hitTestPath,
   pathToSvgD,
+  pointInPathFill,
   subpathToSvgD,
+  transformPathData,
   type NodeSnapHit,
   type OrientedBounds
 } from '../../../shared/paths'
@@ -40,6 +42,7 @@ export interface StudioCanvasProps {
   toolSize: number
   toolOpacity: number
   fillGapSize: number
+  scaleStrokeWidth?: boolean
   viewZoom: number
   viewPanX: number
   viewPanY: number
@@ -126,6 +129,7 @@ export function StudioCanvas({
   toolSize,
   toolOpacity,
   fillGapSize,
+  scaleStrokeWidth = true,
   viewZoom,
   viewPanX,
   viewPanY,
@@ -167,14 +171,39 @@ export function StudioCanvas({
   const strokeStartMsRef = useRef<number>(0)
   const pathDragRef = useRef<
     | { kind: 'move-path'; pathIds: string[]; lastX: number; lastY: number }
-    | { kind: 'scale-path'; pathIds: string[]; pivotX: number; pivotY: number; lastDist: number; lastW: number; lastH: number; shift: boolean }
-    | { kind: 'rotate-path'; pathIds: string[]; pivotX: number; pivotY: number; startAngleDeg: number; appliedDeg: number }
+    | {
+        kind: 'scale-path'
+        pathIds: string[]
+        startPaths: Record<string, PathData>
+        centerPivot: { x: number; y: number }
+        oppositePivot: { x: number; y: number }
+        startCorner: { x: number; y: number }
+        boxAngleDeg: number
+        lastScaleX: number
+        lastScaleY: number
+        lastPivotX: number
+        lastPivotY: number
+      }
+    | {
+        kind: 'rotate-path'
+        pathIds: string[]
+        startPaths: Record<string, PathData>
+        centerPivot: { x: number; y: number }
+        oppositePivot: { x: number; y: number }
+        startAngleFromCenter: number
+        startAngleFromOpposite: number
+        lastDeg: number
+        lastPivotX: number
+        lastPivotY: number
+      }
     | { kind: 'move-rotation-center'; pathIds: string[]; startX: number; startY: number; curX: number; curY: number }
     | { kind: 'move-node'; pathId: string; nodeId: string; nodeIds: string[]; part: 'anchor' | 'in' | 'out'; lastX: number; lastY: number }
     | { kind: 'bend-segment'; pathId: string; subpathIndex: number; segmentIndex: number; t: number; lastX: number; lastY: number }
     | { kind: 'marquee'; tool: 'arrow' | 'node'; startX: number; startY: number; curX: number; curY: number; additive: boolean }
     | null
   >(null)
+  const [dragPreviewPaths, setDragPreviewPaths] = useState<Record<string, PathData> | null>(null)
+  const lastPointerCanvasPtRef = useRef<{ x: number; y: number } | null>(null)
   const arrowClickToggleRef = useRef<{ wasSelected: boolean; startX: number; startY: number; moved: boolean } | null>(null)
   const [arrowMode, setArrowMode] = useState<'scale' | 'rotate'>('scale')
   const [multiRotationCenter, setMultiRotationCenter] = useState<{ x: number; y: number } | null>(null)
@@ -252,7 +281,7 @@ export function StudioCanvas({
           continue
         }
         if (action.type === 'path') {
-          const rawPath = project.paths?.[actionId]
+          const rawPath = dragPreviewPaths?.[actionId] ?? project.paths?.[actionId]
           const celLayer = project.layers[cel.layerId]
           const rig = celLayer?.rigId ? project.rigs[celLayer.rigId] : undefined
           const weights = celLayer?.rigId ? project.weights[celLayer.rigId] ?? [] : []
@@ -260,19 +289,36 @@ export function StudioCanvas({
             rawPath && rig && weights.length > 0
               ? deformPathData(actionId, rawPath, rig, weights, project.keyframes, currentFrame)
               : rawPath
-          if (pathData && !pathData.hidden && pathData.stroke && pathData.stroke.size > 0) {
-            for (const sp of pathData.subpaths) {
-              const pts = flattenSubpath(sp, pathData.widthProfile, pathData.stroke.ends)
-              if (pts.length >= 2) {
+          if (pathData && !pathData.hidden) {
+            if (pathData.fill && pathData.fill !== 'none') {
+              const subpathPolygons = pathData.subpaths
+                .map((sp) => flattenSubpath({ ...sp, closed: true }, [], 'round'))
+                .filter((pts) => pts.length >= 3)
+              if (subpathPolygons.length > 0) {
                 result.push({
-                  mode: 'stroke',
-                  brushId: pathData.stroke.brushId,
-                  seed: pathData.stroke.seed,
-                  color: pathData.stroke.color,
-                  size: pathData.stroke.size,
-                  opacity: pathData.stroke.opacity * opacityScale,
-                  points: pts
+                  mode: 'vectorFill',
+                  color: pathData.fill,
+                  size: 1,
+                  opacity: (pathData.stroke?.opacity ?? 1) * opacityScale,
+                  points: [],
+                  subpathPolygons
                 })
+              }
+            }
+            if (pathData.stroke && pathData.stroke.size > 0) {
+              for (const sp of pathData.subpaths) {
+                const pts = flattenSubpath(sp, pathData.widthProfile, pathData.stroke.ends)
+                if (pts.length >= 2) {
+                  result.push({
+                    mode: 'stroke',
+                    brushId: pathData.stroke.brushId,
+                    seed: pathData.stroke.seed,
+                    color: pathData.stroke.color,
+                    size: pathData.stroke.size,
+                    opacity: pathData.stroke.opacity * opacityScale,
+                    points: pts
+                  })
+                }
               }
             }
           }
@@ -338,7 +384,7 @@ export function StudioCanvas({
       }
     }
     return result
-  }, [project, currentFrame, onionSkin])
+  }, [project, currentFrame, onionSkin, dragPreviewPaths])
 
   const visiblePaths = useMemo<Array<{ actionId: string; celId: string; path: PathData }>>(() => {
     const items: Array<{ actionId: string; celId: string; path: PathData }> = []
@@ -358,14 +404,14 @@ export function StudioCanvas({
       if (!cel) continue
       for (const actionId of cel.actionIds) {
         const action = project.actions[actionId]
-        const pathData = project.paths?.[actionId]
+        const pathData = dragPreviewPaths?.[actionId] ?? project.paths?.[actionId]
         if (action?.type === 'path' && pathData && !pathData.hidden) {
           items.push({ actionId, celId: cel.id, path: pathData })
         }
       }
     }
     return items
-  }, [project, currentFrame])
+  }, [project, currentFrame, dragPreviewPaths])
 
   const getSnapThreshold = useCallback((): number => {
     const rect = canvasRef.current?.getBoundingClientRect()
@@ -725,6 +771,28 @@ export function StudioCanvas({
         return
       }
       const pt = toCanvasPoint(e)
+      // Fill closed vector paths directly on the path itself so fill + stroke share points & transform
+      for (let i = visiblePaths.length - 1; i >= 0; i--) {
+        const item = visiblePaths[i]!
+        if (item.path.locked) continue
+        if (pointInPathFill(item.path, pt.x, pt.y)) {
+          const nextSubpaths = item.path.subpaths.map((sp) =>
+            sp.nodes.length >= 3 ? { ...sp, closed: true } : sp
+          )
+          onCommand?.({
+            type: 'path.update',
+            payload: {
+              actionId: item.actionId,
+              path: {
+                ...item.path,
+                fill: brushColor,
+                subpaths: nextSubpaths
+              }
+            }
+          })
+          return
+        }
+      }
       const hitBoundary =
         rendererRef.current?.checkFillHitsBoundary(
           project.width,
@@ -773,43 +841,73 @@ export function StudioCanvas({
         }
       }
 
-      // Check scale/rotate handles on each selection box (skip when Ctrl/Cmd is held so Ctrl+click toggles selection)
-      if (!e.ctrlKey && !e.metaKey && selectionBoxEntries.length > 0) {
+      // Check scale/rotate handles on each selection box
+      if (selectionBoxEntries.length > 0) {
+        const snapshotStartPaths = (): Record<string, PathData> => {
+          const map: Record<string, PathData> = {}
+          for (const id of effectiveSelectedPathIds) {
+            const p = project.paths[id]
+            if (p) map[id] = p
+          }
+          return map
+        }
         for (const entry of selectionBoxEntries) {
           if (Math.hypot(pt.x - entry.rotHandle.x, pt.y - entry.rotHandle.y) <= handleThresh) {
             e.currentTarget.setPointerCapture(e.pointerId)
+            const bottomMid = {
+              x: (entry.ob.corners[2]!.x + entry.ob.corners[3]!.x) / 2,
+              y: (entry.ob.corners[2]!.y + entry.ob.corners[3]!.y) / 2
+            }
+            lastPointerCanvasPtRef.current = pt
             pathDragRef.current = {
               kind: 'rotate-path',
               pathIds: [...effectiveSelectedPathIds],
-              pivotX: entry.pivot.x,
-              pivotY: entry.pivot.y,
-              startAngleDeg: (Math.atan2(pt.y - entry.pivot.y, pt.x - entry.pivot.x) * 180) / Math.PI,
-              appliedDeg: 0
+              startPaths: snapshotStartPaths(),
+              centerPivot: { x: entry.pivot.x, y: entry.pivot.y },
+              oppositePivot: bottomMid,
+              startAngleFromCenter: (Math.atan2(pt.y - entry.pivot.y, pt.x - entry.pivot.x) * 180) / Math.PI,
+              startAngleFromOpposite: (Math.atan2(pt.y - bottomMid.y, pt.x - bottomMid.x) * 180) / Math.PI,
+              lastDeg: 0,
+              lastPivotX: entry.pivot.x,
+              lastPivotY: entry.pivot.y
             }
             setIsDrawing(true)
             return
           }
-          if (entry.ob.corners.some((c) => Math.hypot(pt.x - c.x, pt.y - c.y) <= handleThresh)) {
+          const cornerIdx = entry.ob.corners.findIndex(
+            (c) => Math.hypot(pt.x - c.x, pt.y - c.y) <= handleThresh
+          )
+          if (cornerIdx !== -1) {
             e.currentTarget.setPointerCapture(e.pointerId)
+            const grabbedCorner = entry.ob.corners[cornerIdx]!
+            const oppCorner = entry.ob.corners[(cornerIdx + 2) % 4]!
+            lastPointerCanvasPtRef.current = pt
             if (arrowMode === 'rotate') {
               pathDragRef.current = {
                 kind: 'rotate-path',
                 pathIds: [...effectiveSelectedPathIds],
-                pivotX: entry.pivot.x,
-                pivotY: entry.pivot.y,
-                startAngleDeg: (Math.atan2(pt.y - entry.pivot.y, pt.x - entry.pivot.x) * 180) / Math.PI,
-                appliedDeg: 0
+                startPaths: snapshotStartPaths(),
+                centerPivot: { x: entry.pivot.x, y: entry.pivot.y },
+                oppositePivot: { x: oppCorner.x, y: oppCorner.y },
+                startAngleFromCenter: (Math.atan2(pt.y - entry.pivot.y, pt.x - entry.pivot.x) * 180) / Math.PI,
+                startAngleFromOpposite: (Math.atan2(pt.y - oppCorner.y, pt.x - oppCorner.x) * 180) / Math.PI,
+                lastDeg: 0,
+                lastPivotX: entry.pivot.x,
+                lastPivotY: entry.pivot.y
               }
             } else {
               pathDragRef.current = {
                 kind: 'scale-path',
                 pathIds: [...effectiveSelectedPathIds],
-                pivotX: entry.ob.cx,
-                pivotY: entry.ob.cy,
-                lastDist: Math.max(4, Math.hypot(pt.x - entry.ob.cx, pt.y - entry.ob.cy)),
-                lastW: Math.max(4, Math.abs(pt.x - entry.ob.cx)),
-                lastH: Math.max(4, Math.abs(pt.y - entry.ob.cy)),
-                shift: e.shiftKey
+                startPaths: snapshotStartPaths(),
+                centerPivot: { x: entry.pivot.x, y: entry.pivot.y },
+                oppositePivot: { x: oppCorner.x, y: oppCorner.y },
+                startCorner: { x: grabbedCorner.x, y: grabbedCorner.y },
+                boxAngleDeg: entry.ob.angleDeg,
+                lastScaleX: 1,
+                lastScaleY: 1,
+                lastPivotX: e.shiftKey ? entry.pivot.x : oppCorner.x,
+                lastPivotY: e.shiftKey ? entry.pivot.y : oppCorner.y
               }
             }
             setIsDrawing(true)
@@ -1270,6 +1368,97 @@ export function StudioCanvas({
     scheduleLiveRender()
   }
 
+  const applyHandleDragPreview = useCallback(
+    (
+      drag: NonNullable<typeof pathDragRef.current>,
+      pt: { x: number; y: number },
+      ctrl: boolean,
+      shift: boolean
+    ): void => {
+      if (drag.kind === 'scale-path') {
+        const pivot = shift ? drag.centerPivot : drag.oppositePivot
+        const rad = (-drag.boxAngleDeg * Math.PI) / 180
+        const cos = Math.cos(rad)
+        const sin = Math.sin(rad)
+        const toLocal = (dx: number, dy: number) => ({
+          x: dx * cos - dy * sin,
+          y: dx * sin + dy * cos
+        })
+        const s0 = toLocal(drag.startCorner.x - pivot.x, drag.startCorner.y - pivot.y)
+        const s1 = toLocal(pt.x - pivot.x, pt.y - pivot.y)
+        let sx = Math.abs(s0.x) > 1e-3 ? s1.x / s0.x : 1
+        let sy = Math.abs(s0.y) > 1e-3 ? s1.y / s0.y : 1
+        sx = Math.max(0.02, Math.min(20, Math.abs(sx)))
+        sy = Math.max(0.02, Math.min(20, Math.abs(sy)))
+        if (ctrl) {
+          const uniform = Math.abs(sx - 1) >= Math.abs(sy - 1) ? sx : sy
+          sx = uniform
+          sy = uniform
+        }
+        drag.lastScaleX = sx
+        drag.lastScaleY = sy
+        drag.lastPivotX = pivot.x
+        drag.lastPivotY = pivot.y
+        const preview: Record<string, PathData> = {}
+        for (const id of drag.pathIds) {
+          const sp = drag.startPaths[id]
+          if (sp && !sp.locked) {
+            preview[id] = transformPathData(sp, {
+              scaleX: sx,
+              scaleY: sy,
+              pivotX: pivot.x,
+              pivotY: pivot.y,
+              scaleStrokeWidth
+            })
+          }
+        }
+        setDragPreviewPaths(preview)
+      } else if (drag.kind === 'rotate-path') {
+        const pivot = shift ? drag.oppositePivot : drag.centerPivot
+        const startAng = shift ? drag.startAngleFromOpposite : drag.startAngleFromCenter
+        const curAng = (Math.atan2(pt.y - pivot.y, pt.x - pivot.x) * 180) / Math.PI
+        let deg = curAng - startAng
+        if (ctrl) {
+          deg = Math.round(deg / 15) * 15
+        }
+        drag.lastDeg = deg
+        drag.lastPivotX = pivot.x
+        drag.lastPivotY = pivot.y
+        const preview: Record<string, PathData> = {}
+        for (const id of drag.pathIds) {
+          const sp = drag.startPaths[id]
+          if (sp && !sp.locked) {
+            preview[id] = transformPathData(sp, {
+              rotationDeg: deg,
+              pivotX: pivot.x,
+              pivotY: pivot.y
+            })
+          }
+        }
+        setDragPreviewPaths(preview)
+      }
+    },
+    [scaleStrokeWidth]
+  )
+
+  useEffect(() => {
+    const onModChange = (e: KeyboardEvent): void => {
+      if (e.key !== 'Control' && e.key !== 'Shift' && e.key !== 'Meta') return
+      const drag = pathDragRef.current
+      const pt = lastPointerCanvasPtRef.current
+      if (!drag || !pt) return
+      if (drag.kind === 'scale-path' || drag.kind === 'rotate-path') {
+        applyHandleDragPreview(drag, pt, e.ctrlKey || e.metaKey, e.shiftKey)
+      }
+    }
+    window.addEventListener('keydown', onModChange)
+    window.addEventListener('keyup', onModChange)
+    return () => {
+      window.removeEventListener('keydown', onModChange)
+      window.removeEventListener('keyup', onModChange)
+    }
+  }, [applyHandleDragPreview])
+
   const handlePointerMove = (e: PointerEvent<HTMLCanvasElement>): void => {
     if (panDragRef.current && onPanChange) {
       const dx = e.clientX - panDragRef.current.lastX
@@ -1406,24 +1595,8 @@ export function StudioCanvas({
         return
       }
       if (drag.kind === 'scale-path') {
-        const w = Math.max(4, Math.abs(pt.x - drag.pivotX))
-        const h = Math.max(4, Math.abs(pt.y - drag.pivotY))
-        const dist = Math.max(4, Math.hypot(pt.x - drag.pivotX, pt.y - drag.pivotY))
-        const sx = e.shiftKey ? dist / drag.lastDist : w / drag.lastW
-        const sy = e.shiftKey ? dist / drag.lastDist : h / drag.lastH
-        drag.lastDist = dist
-        drag.lastW = w
-        drag.lastH = h
-        if (Math.abs(sx - 1) > 0.002 || Math.abs(sy - 1) > 0.002) {
-          onCommand?.({
-            type: 'path.transform',
-            payload: {
-              actionIds: drag.pathIds,
-              scaleX: Math.max(0.1, Math.min(10, sx)),
-              scaleY: Math.max(0.1, Math.min(10, sy))
-            }
-          })
-        }
+        lastPointerCanvasPtRef.current = pt
+        applyHandleDragPreview(drag, pt, e.ctrlKey || e.metaKey, e.shiftKey)
         return
       }
       if (drag.kind === 'move-rotation-center') {
@@ -1469,22 +1642,8 @@ export function StudioCanvas({
         return
       }
       if (drag.kind === 'rotate-path') {
-        const angleDeg = (Math.atan2(pt.y - drag.pivotY, pt.x - drag.pivotX) * 180) / Math.PI
-        let totalDeg = angleDeg - drag.startAngleDeg
-        if (e.ctrlKey || e.metaKey) {
-          totalDeg = Math.round(totalDeg / 15) * 15
-        }
-        const delta = totalDeg - drag.appliedDeg
-        if (Math.abs(delta) > 0.05) {
-          drag.appliedDeg = totalDeg
-          onCommand?.({
-            type: 'path.rotateAroundCenter',
-            payload: {
-              actionIds: drag.pathIds,
-              rotationDeg: delta
-            }
-          })
-        }
+        lastPointerCanvasPtRef.current = pt
+        applyHandleDragPreview(drag, pt, e.ctrlKey || e.metaKey, e.shiftKey)
         return
       }
       if (drag.kind === 'bend-segment') {
@@ -1660,6 +1819,44 @@ export function StudioCanvas({
     }
     if (pathDragRef.current) {
       const drag = pathDragRef.current
+      if (drag.kind === 'scale-path') {
+        setDragPreviewPaths(null)
+        lastPointerCanvasPtRef.current = null
+        if (Math.abs(drag.lastScaleX - 1) > 0.002 || Math.abs(drag.lastScaleY - 1) > 0.002) {
+          onCommand?.({
+            type: 'path.transform',
+            payload: {
+              actionIds: drag.pathIds,
+              scaleX: drag.lastScaleX,
+              scaleY: drag.lastScaleY,
+              pivotX: drag.lastPivotX,
+              pivotY: drag.lastPivotY,
+              scaleStrokeWidth
+            }
+          })
+        }
+        pathDragRef.current = null
+        setIsDrawing(false)
+        return
+      }
+      if (drag.kind === 'rotate-path') {
+        setDragPreviewPaths(null)
+        lastPointerCanvasPtRef.current = null
+        if (Math.abs(drag.lastDeg) > 0.05) {
+          onCommand?.({
+            type: 'path.rotateAroundCenter',
+            payload: {
+              actionIds: drag.pathIds,
+              rotationDeg: drag.lastDeg,
+              pivotX: drag.lastPivotX,
+              pivotY: drag.lastPivotY
+            }
+          })
+        }
+        pathDragRef.current = null
+        setIsDrawing(false)
+        return
+      }
       if (drag.kind === 'move-rotation-center') {
         if (drag.pathIds.length === 1) {
           onCommand?.({
@@ -2278,30 +2475,7 @@ export function StudioCanvas({
         </svg>
       ) : null}
 
-      {visiblePaths.some((p) => p.path.fill && p.path.fill !== 'none') ? (
-        <svg
-          viewBox={`0 0 ${project.width} ${project.height}`}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            pointerEvents: 'none'
-          }}
-        >
-          {visiblePaths.map((item) =>
-            item.path.fill && item.path.fill !== 'none' ? (
-              <path
-                key={item.actionId}
-                d={pathToSvgD(item.path)}
-                fill={item.path.fill}
-                fillRule="evenodd"
-                opacity={item.path.stroke?.opacity ?? 1}
-              />
-            ) : null
-          )}
-        </svg>
-      ) : null}
+      {/* Vector path fills are rendered in WebGLCanvas before strokes so strokes cleanly cover fill edges */}
 
       {marqueeRect ? (
         <svg

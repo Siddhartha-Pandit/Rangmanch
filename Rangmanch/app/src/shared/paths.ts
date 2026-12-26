@@ -328,10 +328,22 @@ export function transformPathData(path: PathData, params: VectorTransformParams)
         ? -boxAngle
         : path.boxAngleDeg
 
+  const shouldScaleStroke = params.scaleStrokeWidth === true
+  const absSx = Math.abs(sx)
+  const absSy = Math.abs(sy)
+  const nextStroke =
+    shouldScaleStroke && path.stroke && (absSx !== 1 || absSy !== 1)
+      ? {
+          ...path.stroke,
+          size: Math.max(0.5, Number((path.stroke.size * Math.sqrt(absSx * absSy)).toFixed(2)))
+        }
+      : path.stroke
+
   return {
     ...path,
     ...(nextBoxAngle !== undefined ? { boxAngleDeg: nextBoxAngle } : {}),
     rotationCenter: nextRotationCenter,
+    stroke: nextStroke,
     subpaths: path.subpaths.map((sp) => ({
       ...sp,
       nodes: sp.nodes.map((n) => {
@@ -901,4 +913,31 @@ export function boundsInsideRect(
     bounds.minY >= rect.y &&
     bounds.maxY <= rect.y + rect.height
   )
+}
+
+export function isSubpathClosed(sp: Subpath): boolean {
+  if (sp.nodes.length < 3) return false
+  if (sp.closed) return true
+  const first = sp.nodes[0]!
+  const last = sp.nodes[sp.nodes.length - 1]!
+  return Math.hypot(first.x - last.x, first.y - last.y) <= 2.5
+}
+
+export function pointInPathFill(path: PathData, x: number, y: number): boolean {
+  let inside = false
+  for (const sp of path.subpaths) {
+    if (!isSubpathClosed(sp)) continue
+    const pts = flattenSubpath({ ...sp, closed: true })
+    if (pts.length < 3) continue
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i]!.x
+      const yi = pts[i]!.y
+      const xj = pts[j]!.x
+      const yj = pts[j]!.y
+      const intersect =
+        yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi || 1e-9) + xi
+      if (intersect) inside = !inside
+    }
+  }
+  return inside
 }

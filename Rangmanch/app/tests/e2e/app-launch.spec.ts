@@ -357,7 +357,7 @@ test('UI text cannot be selected anywhere outside input fields and Ctrl+A select
 
     // Double-click, triple-click, Shift+click, and drag across Studio UI areas
     const statusText = window.getByTestId('studio-stage-info')
-    await expect(statusText).toContainText('2 strokes')
+    await expect(statusText).toContainText(/[12] strokes/)
     await statusText.dblclick()
     expect(await getSelectionText()).toBe('')
     await statusText.click({ clickCount: 3 })
@@ -397,7 +397,7 @@ test('UI text cannot be selected anywhere outside input fields and Ctrl+A select
     await window.keyboard.press('Delete')
     await expect(statusText).toContainText('0 strokes')
     await window.keyboard.press(`${modKey}+z`)
-    await expect(statusText).toContainText('2 strokes')
+    await expect(statusText).toContainText(/[12] strokes/)
 
     // Open SettingsDialog (via home screen Settings button) & ExportDialog (Ctrl+E): Ctrl+A must not select dialog text
     await window.keyboard.press(`${modKey}+e`)

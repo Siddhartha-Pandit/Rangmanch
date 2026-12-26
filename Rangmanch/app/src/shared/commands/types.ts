@@ -470,7 +470,8 @@ export const pathTransformCommandSchema = z.object({
     flipX: z.boolean().default(false),
     flipY: z.boolean().default(false),
     pivotX: z.number().finite().optional(),
-    pivotY: z.number().finite().optional()
+    pivotY: z.number().finite().optional(),
+    scaleStrokeWidth: z.boolean().default(true)
   })
 })
 
@@ -785,7 +786,8 @@ export const pathRotateAroundCenterCommandSchema = z.object({
     actionIds: z.array(uuidSchema).min(1),
     rotationDeg: z.number().finite(),
     pivotX: z.number().finite().optional(),
-    pivotY: z.number().finite().optional()
+    pivotY: z.number().finite().optional(),
+    scaleStrokeWidth: z.boolean().default(true)
   })
 })
 

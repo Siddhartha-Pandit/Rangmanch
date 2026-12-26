@@ -149,6 +149,7 @@ export interface VectorTransformParams {
   flipY?: boolean
   pivotX?: number
   pivotY?: number
+  scaleStrokeWidth?: boolean
 }
 
 export function transformStrokePoints(

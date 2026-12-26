@@ -1786,7 +1786,8 @@ export class CommandProcessor {
               flipX: command.payload.flipX,
               flipY: command.payload.flipY,
               pivotX: command.payload.pivotX,
-              pivotY: command.payload.pivotY
+              pivotY: command.payload.pivotY,
+              scaleStrokeWidth: command.payload.scaleStrokeWidth
             })
           }
         } else {
@@ -1807,7 +1808,8 @@ export class CommandProcessor {
                 flipX: command.payload.flipX,
                 flipY: command.payload.flipY,
                 pivotX: ob.cx,
-                pivotY: ob.cy
+                pivotY: ob.cy,
+                scaleStrokeWidth: command.payload.scaleStrokeWidth
               })
             }
           }
@@ -2887,7 +2889,8 @@ export class CommandProcessor {
             nextPaths[item.id] = transformPathData(item.path, {
               rotationDeg: command.payload.rotationDeg,
               pivotX: command.payload.pivotX,
-              pivotY: command.payload.pivotY
+              pivotY: command.payload.pivotY,
+              scaleStrokeWidth: command.payload.scaleStrokeWidth
             })
           }
         } else {

@@ -236,6 +236,7 @@ export function StudioShell({
   const [selectionMode, setSelectionMode] = useState<SelectionToolMode>('rectangle')
   const [selectionShape, setSelectionShape] = useState<SelectionShape | null>(null)
   const [fillGapSize, setFillGapSize] = useState(4)
+  const [scaleStrokeWidth, setScaleStrokeWidth] = useState(true)
   const [pendingOpenFill, setPendingOpenFill] = useState<{
     celId: string
     x: number
@@ -848,6 +849,20 @@ export function StudioShell({
                 onChange={setFillGapSize}
               />
             ) : null}
+            {activeTool === 'arrow' ? (
+              <label
+                className="rm-topbar-group"
+                style={{ gap: '6px', cursor: 'pointer', fontSize: '12px', padding: '0 6px' }}
+              >
+                <input
+                  type="checkbox"
+                  data-testid="scale-stroke-width-toggle"
+                  checked={scaleStrokeWidth}
+                  onChange={(e) => setScaleStrokeWidth(e.target.checked)}
+                />
+                Scale stroke width
+              </label>
+            ) : null}
             {activeTool === 'node' ? (
               <div className="rm-topbar-group" role="group" aria-label="Node controls" data-testid="node-controls">
                 {(() => {
@@ -1131,6 +1146,7 @@ export function StudioShell({
               toolSize={currentSize}
               toolOpacity={currentOpacity}
               fillGapSize={fillGapSize}
+              scaleStrokeWidth={scaleStrokeWidth}
               viewZoom={viewZoom}
               viewPanX={viewPanX}
               viewPanY={viewPanY}

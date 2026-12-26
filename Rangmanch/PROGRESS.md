@@ -2,7 +2,7 @@
  
 ## Current position
 - **Current step:** 25. Selection and node tools
-- **Last finished task:** UI text-selection fix (`user-select: none` globally except inputs, `Ctrl+A` / Electron Edit -> Select All canvas-only selection, E2E test across all panels & dialogs)
+- **Last finished task:** Inkscape-style handle modifiers (`Ctrl` proportions / 15° snap, `Shift` center resize / opposite-corner rotate, live mid-drag updates), path-attached vector fills rendered in WebGL2 before strokes (eliminating stroke/fill gap and fill bleed on scale), and `Scale stroke width` switch (on by default)
 - **Next action:** Complete remaining Step 22 release-signing / clean-machine install verification when ready
 - **Last updated:** 2026-12-25
  
